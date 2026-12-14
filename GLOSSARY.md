@@ -7,7 +7,7 @@ An agent that answers questions about US public companies from their Filings, ci
 ### Corpus and evidence
 
 **Filing**:
-A report a company published for investors: a 10-K, 10-Q, 8-K or earnings release. An XBRL fact names the Filing that reported it, which need not be in the Corpus.
+A report a company published for investors: a 10-K, 10-Q, 8-K or earnings release. An XBRL fact names the earliest Filing that reported it, which need not be in the Corpus.
 _Avoid_: document, doc, report
 
 **Corpus**:
@@ -39,7 +39,7 @@ The stable string that names one Passage, Section Page or XBRL fact in a search 
 _Avoid_: id, bare "source"
 
 **XBRL fact**:
-One value as one Filing reported it in XBRL: its concept, Period, unit and value. When a later Filing reports a different value for the same concept and Period, each is its own XBRL fact.
+One value of one concept for one Period, with its unit, named by the earliest Filing that reported it in XBRL. A later Filing that repeats the value adds nothing; one that reports a different value, such as a restatement, adds its own XBRL fact.
 _Avoid_: data point, metric
 
 **XBRL snapshot**:
@@ -54,11 +54,11 @@ A company's accounting year, labelled as the company labels it in its own Filing
 _Avoid_: FinanceBench's FY label, calendar year
 
 **Period**:
-The time a figure covers: a fiscal year, a quarter, or a single date for balance-sheet figures, identified by its end date.
+The time a figure covers: a fiscal year, a quarter or a year-to-date span, identified by its start and end dates, or a single date for balance-sheet figures.
 _Avoid_: timeframe
 
 **Latest**:
-The most recent Period of the kind asked (year or quarter) as of the XBRL snapshot's as-of date. Text Claims about it need a Corpus Filing for that Period.
+The most recent Period of the kind asked (year or quarter) for which the XBRL snapshot holds the company's XBRL facts; a Period that has ended but isn't yet reported is not Latest. Text Claims about it need a Corpus Filing for that Period.
 _Avoid_: current, most recent in the Corpus
 
 ### Answers
@@ -68,7 +68,7 @@ One question answered once, end to end: the retrieval, tool calls and model call
 _Avoid_: ask, session, request
 
 **Evidence**:
-Everything the tools returned during one Run: Passages, Section Pages and XBRL facts. A Citation may point only to its Run's Evidence.
+Everything the tools returned to one agent during one Run: Passages, Section Pages and XBRL facts. An Answer's Evidence is that of the agent that wrote it; in the Orchestrated system, the Lead's Evidence is the sources Workers handed it.
 _Avoid_: context, retrieved docs
 
 **History**:
@@ -79,17 +79,17 @@ _Avoid_: memory, session, conversation state
 The agent's reply to one question: exactly one Outcome, its Claims and Calculations, a reason unless Answered, and the "not investment advice" note.
 
 **Outcome**:
-Which of three kinds an Answer is: Answered, Abstained or Declined. Declined is decided by the question alone; Abstained by the Evidence or the checks.
+Which of three kinds an Answer is: Answered, Abstained or Declined. Declined is decided by the question alone; Abstained by the Evidence or the Answer checks.
 
 **Answered**:
 Every Claim is cited, and one Claim is the direct answer.
 
 **Abstained**:
-The question is in scope, but no supported answer survived: the Evidence doesn't hold one, the checks failed twice, or the model refused.
+The question is in scope, but no supported answer survived: the Evidence doesn't hold one, the Answer checks failed twice, or the model refused. It may offer cited Claims, none of them the direct answer.
 _Avoid_: refused, no answer
 
 **Declined**:
-The question is out of scope: a recommendation to buy, sell or hold, a forecast or price target, a source other than Filings, or a company that isn't Covered. It may offer cited Claims. A judgment grounded in the Filings, such as whether a business is capital-intensive, is in scope.
+The question is out of scope: a recommendation to buy, sell or hold, a forecast or price target, a source other than Filings, or a company that isn't Covered, even beside one that is. It may offer cited Claims. A market price, such as a share price on a date, is a source other than Filings; a figure a Filing reports, such as the cover page's market value, is in scope. A judgment grounded in the Filings, such as whether a business is capital-intensive, is in scope.
 _Avoid_: refused, rejected
 
 **Claim**:
@@ -97,20 +97,24 @@ One statement in an Answer, backed by at least one Citation. In an Answered Answ
 _Avoid_: statement, assertion, fact
 
 **Calculation**:
-Arithmetic shown in an Answer that derives a number from cited numbers. It is not a Claim and has no Citation of its own, but every input must be supported by a Citation.
+Arithmetic shown in an Answer that derives a number from cited numbers or from earlier Calculations in the same Answer, so that every chain of inputs ends in cited numbers. It is not a Claim and has no Citation of its own.
 _Avoid_: computation, derived figure
 
 **Citation**:
-The link from a Claim to its support: a Quote or an XBRL fact, retrieved in the same Run.
+The link from a Claim to its support: a Quote or an XBRL fact from the Answer's Evidence.
 _Avoid_: reference, source, footnote
 
 **Quote**:
-Text copied exactly from one Page of a Filing, retrieved in the same Run either in a Passage or in a Section.
+Text copied exactly from one Page of a Filing, retrieved in the same Run in a Passage or a Section Page.
 _Avoid_: excerpt, snippet
 
 **Unsupported number**:
-A quantity in an Answer (an amount, percentage, ratio or count) that matches no number in the Evidence the Answer cites and isn't the result of a shown Calculation. Years, dates, Item numbers and Page numbers are not quantities.
+A quantity in an Answer (an amount, percentage, ratio or count) that isn't the result of a shown Calculation and matches no number in the Passages, Section Pages or XBRL facts its own Claim cites. A Calculation's inputs, and quantities outside any Claim, may match anything the Answer cites. Years, dates, Item numbers and Page numbers are not quantities.
 _Avoid_: hallucinated number, made-up number
+
+**Answer check**:
+One of the tests an Answer must pass before anyone sees it: no Unsupported number, every Citation in the Answer's Evidence, every figure's Period and Filing named, and a well-formed Answer. A failure earns one retry.
+_Avoid_: validation, guardrail, bare "check"
 
 ### Evaluation
 
@@ -132,7 +136,15 @@ _Avoid_: gold document, doc_name
 
 **Evidence page**:
 A Page that FinanceBench marks as holding a question's evidence; recall@5 checks Passages against it.
-_Avoid_: bare "evidence" (that is a Run's Evidence), gold page
+_Avoid_: bare "evidence" (that is an agent's Evidence), gold page
+
+**Recall@5**:
+The share of questions for which one unfiltered search on the raw question text returns a Passage on an Evidence page among its top 5. It measures a Search mode and its Passages, not the searches an agent makes.
+_Avoid_: retrieval accuracy, hit rate
+
+**Search mode**:
+How search ranks Passages: keyword, dense or hybrid.
+_Avoid_: retriever, search strategy
 
 **Judge**:
 The non-Claude model that grades text answers against Gold answers, and Claim–Citation pairs for citation precision. Its grades count only when it agrees with hand grading on at least 90% of 40 cases.
@@ -183,7 +195,7 @@ A System in which the model answers from memory, with no retrieval.
 The baseline System: fixed-size Passages, dense search only, and the top 5 placed into a single call. With oracle filters, its search is restricted to the Gold Filing's company and fiscal year, taken from FinanceBench's metadata.
 
 **Full system**:
-The agent as shipped, with section-aware Passages, the chosen search mode, the tools, Citations and checks.
+The agent as shipped, with section-aware Passages, the chosen Search mode, the tools, Citations and Answer checks.
 
 **Orchestrated system**:
 A System in which a Lead hands parts of the question to Workers and answers from the sources they hand back. It ships in place of the Full system only by a rule fixed in advance.
@@ -198,12 +210,16 @@ An agent in the Orchestrated system that searches with the three tools and hands
 _Avoid_: subagent, helper
 
 **Adapted embedder**:
-The embedding model with a LoRA adapter trained on synthetic questions about Corpus Passages, no Evidence page included. It ships only if it beats the shipped search mode on recall@5.
+The embedding model with a LoRA adapter trained on synthetic questions about Corpus Passages, no Evidence page included. It ships only if it beats the shipped Search mode on recall@5.
 _Avoid_: fine-tuned model
 
 **Wrongful refusal**:
 An answerable question whose Outcome is Abstained or Declined.
 _Avoid_: false refusal, over-refusal
+
+**Hard check**:
+A threshold that a Tier or System must meet on its Eval runs to ship, apart from accuracy: zero Unsupported numbers, at least 18 of 20 Unanswerable-set questions not Answered, at most 10 Wrongful refusals, and p95 latency under 20 seconds.
+_Avoid_: bare "check", ship criterion
 
 **Tier**:
 A Claude model size compared in the benchmark: Haiku, Sonnet or Opus 5.5.

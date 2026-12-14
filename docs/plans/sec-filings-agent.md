@@ -1,6 +1,6 @@
 # Plan: SEC Filings Research Agent
 
-Status: settled Dec 9, 2026; half C added Dec 11, 2026 · Implements [the spec](../specs/sec-filings-agent.md), AC-1 to AC-58.
+Status: settled Dec 9, 2026; half C added Dec 11, 2026; revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58) · Implements [the spec](../specs/sec-filings-agent.md), AC-1 to AC-58.
 
 How to use it: take the first slice in section 12 whose dependencies are done. Read its card, the ACs it closes in the spec, and the parts of sections 4 to 7 it touches. Claude builds the slices and the maintainer reviews them; the tasks the cards call human tasks stay with the maintainer. An issue may cover part of a slice. Section 8 holds settled decisions; section 14 records the review questions and how they were settled on Dec 9, 2026.
 
@@ -43,7 +43,7 @@ An ask, step by step:
 1. `api` checks the bearer token and spends one of the token's 50 daily asks in a single statement. A refused request never reaches the model.
 2. `agent.ask` sends a fixed system prompt (rules, the reply format, the Covered companies), the three tool definitions and the question. The prefix is cached automatically.
 3. Each `tool_use` runs a function in `tools`, which reads through `Sources`. Results go back as `search_result` blocks with one text block per line, and each one is registered in the run's `Evidence` under its `source` key.
-4. The final reply goes through `answer.build`, which turns lines into Claims and citations into Citations, and then `answer.check`. A failed check gets one retry; a second failure gives an Abstained Answer, except that a Declined Answer stays Declined and drops the facts it offered.
+4. The final reply goes through `answer.build`, which turns lines into Claims and citations into Citations, and then `answer.check`. A failed Answer check gets one retry; a second failure gives an Abstained Answer with no Claims, except that a Declined or Abstained Answer keeps its Outcome and drops the facts it offered.
 5. `ask` returns a `Run`: the Answer, usage, latency, tool calls, failed checks and the full text of every cited source. The eval runner writes it into a Record.
 
 Half C adds two variations of step 2 and step 3, both behind the same `ask`. With History, the earlier turns go into the user message as plain text before the question (D18). In the Orchestrated system, the Lead's only tool is `delegate`; each call runs a Worker loop over the same three tools, and code hands the Lead the Worker's chosen Passages as `search_result` blocks taken from the Worker's Evidence (D19).
@@ -124,7 +124,7 @@ Rules the schema can't show:
 - A Passage is a run of whole lines from one page's stored text. Its text is therefore verbatim on that page (AC-2), and a table's lines are never split across Passages (AC-3).
 - A Passage's `source` key is `passage/{filing_id}/p{page}/l{first_line}-{last_line}`. Identity ids change on every rebuild; this key doesn't, so committed Records stay resolvable. A Section Page's `source` key is `section/{filing_id}/{name}/p{page}`, so Citations from `get_filing_section` stay resolvable too.
 - Page numbers are 1-based PDF page indexes everywhere. FinanceBench's zero-based `evidence_page_num` is converted once, in `financebench.py`.
-- The snapshot's as-of date is its earliest `fetched_at`. A fact's fiscal year is the `fy` of its earliest-filed instance, because companyfacts' `fy` belongs to the filing and comparative values carry later years. Facts with the same concept, unit, period and value collapse to their earliest filing; a restated value from a later filing stays as its own fact. `get_financial_facts` returns each value with its Filing, and the system prompt states the rule: the value of the Filing the question names, otherwise the most recent Filing's (AC-28).
+- The snapshot's as-of date is its earliest `fetched_at`. A fact's fiscal year is the `fy` of its earliest-filed instance, because companyfacts' `fy` belongs to the filing and comparative values carry later years. Facts with the same concept, unit, period and value collapse to their earliest filing; a restated value from a later filing stays as its own fact. `get_financial_facts` returns each value with its Filing, and the system prompt states the rule: the value the named Filing reported (the latest fact filed no later than it), otherwise the most recent fact (AC-28).
 - `corpus/companies.csv` (FinanceBench name, ticker, CIK, aliases; 32 rows checked by hand) and `corpus/financebench.lock` (the commit and the sha256 of every downloaded file) are committed. Neither holds FinanceBench content.
 
 Whether this fits the free Supabase tier (500 MB) is an open question in the spec. A rough estimate for the shipped configuration: page text about 35 MB, section-aware Passages with `tsv` and the GIN index about 100 MB, embeddings about 40 MB, the XBRL snapshot about 30 to 60 MB after compression, so roughly 200 to 250 MB. S2 and S6 measure it with `pg_total_relation_size`. Fixed-size Passages serve only the eval and stay local.
@@ -151,7 +151,7 @@ The API splits the reply into text blocks at citation boundaries. `build` joins 
 ```text
 Answer
   outcome           answered | abstained | declined
-  claims            [Claim]         answered: at least one, exactly one marked direct; declined: cited facts on offer, may be empty
+  claims            [Claim]         answered: at least one, exactly one marked direct; abstained or declined: cited facts on offer, none direct, may be empty
   calculations      [Calculation]   expression, result, inputs
   reason            text or null    required unless answered; for a decline, the fixed text of its category
   decline_category  advice | forecast | outside_filings | uncovered_company | null
@@ -439,7 +439,7 @@ Half B · size L · needs S7 · closes AC-28, AC-29, AC-30, AC-31
 - **Delivers:** `filings snapshot build`; the agent gets the facts tool, and MCP gets it in S14; answers about the latest period name the snapshot's as-of date.
 - **First:** `Sources` and `InMemorySources` gain `facts`.
 - **Builds:** `xbrl.SecClient` (User-Agent from `SEC_USER_AGENT`, at most 8 requests a second, disk cache), `build_snapshot` (32 companyfacts files into `xbrl_company`), `select_facts` (duplicates, the fiscal-year rule, latest first, concept suggestions), fact rendering as `search_result` blocks, and `xbrl_as_of` set by code whenever a fact is cited.
-- **Tests:** unit with a fake SEC built on `httpx.MockTransport`: the User-Agent has a name and an email, the rate stays under the limit, a cached response isn't fetched again (AC-31); the same facts twice with the network blocked (AC-29); latest period first and the as-of date on the Answer (AC-30); a restated fact returns both values, each with its Filing (AC-28). Integration: every Covered company is present, and every fact names its concept, period, unit, value and Filing (AC-28).
+- **Tests:** unit with a fake SEC built on `httpx.MockTransport`: the User-Agent has a name and an email, the rate stays under the limit, a cached response isn't fetched again (AC-31); the same facts twice with the network blocked (AC-29); latest period first and the as-of date on the Answer (AC-30); a restated fact returns both values, each with its Filing, a value that a later Filing repeats unchanged comes back once with its earliest Filing, and a question naming a Filing gets the latest fact filed no later than it (AC-28). Integration: every Covered company is present, and every fact names its concept, period, unit, value and earliest Filing (AC-28).
 - **Done when:** Scenarios 1, 2 and 4 answer with fact Citations on Haiku 5.5.
 
 #### S11. `get_filing_section`
@@ -457,8 +457,8 @@ Half B · size S · needs S4, S7 · closes AC-32
 Half B · size M · needs S7 (S10 for fact Citations) · closes AC-21, AC-22, AC-23 and the eval part of AC-19
 
 - **Delivers:** no Unsupported number reaches an Answer, every computation shows its inputs, and every figure names its period end and Filing.
-- **Builds:** `answer.check` with the number check (every line but OUTCOME and CATEGORY, against the full text of every cited source, matched at displayed precision, ignoring years, dates, Items, pages and form names), CALC evaluation (stdlib `ast`, the four operations only, inputs supported by cited sources), and the period rule (a line with a figure carries a date and a Citation); the retry in `ask()`, which keeps the assistant reply and sends the error as plain user text with no citations; Abstained with the failed check after a second failure (a Declined Answer stays Declined, without its offered facts); "caught" and "rescued" counts in the report.
-- **Tests:** unit: a table with the spec's four cases plus edge cases (AC-21); a scripted reply that fails, then the retry, then Abstained, and a Declined reply whose offered facts fail twice stays Declined without them (AC-22); the period rule (AC-23). Eval: every quote re-verified from Records (AC-19), and every figure's period end and Filing checked on Records (AC-23).
+- **Builds:** `answer.check` with the number check (every line but OUTCOME and CATEGORY; an ANSWER or CLAIM line against the full text of the sources it cites, a CALC input or any other line against every source the Answer cites; matched at displayed precision, ignoring years, dates, Items, pages and form names), CALC evaluation (stdlib `ast`, the four operations only, inputs supported by cited sources or earlier CALC results), and the period rule (a line with a figure carries a date and a Citation); the retry in `ask()`, which keeps the assistant reply and sends the error as plain user text with no citations; Abstained with no Claims and the failed check after a second failure (a Declined or Abstained Answer keeps its Outcome, without its offered facts); "caught" and "rescued" counts in the report.
+- **Tests:** unit: a table with the spec's five cases plus edge cases, among them a CALC whose input is an earlier CALC's result (AC-21); a scripted reply that fails, then the retry, then Abstained with no Claims, and a Declined or Abstained reply whose offered facts fail twice keeps its Outcome without them (AC-22); the period rule (AC-23). Eval: every quote re-verified from Records (AC-19), and every figure's period end and Filing checked on Records (AC-23).
 - **Done when:** a Tuning Eval run shows the caught and rescued counts.
 
 #### S13. Declines and the Unanswerable set
@@ -466,7 +466,7 @@ Half B · size M · needs S7 (S10 for fact Citations) · closes AC-21, AC-22, AC
 Half B · size M · needs S12, and the Unanswerable set and the Unanswerable dev set written and committed by the maintainer first · closes AC-25, AC-27, AC-44 and the logic of AC-24 and AC-26
 
 - **Delivers:** Declined with a fixed text for advice, forecasts, sources outside the Filings and uncovered companies; Abstained for facts no Filing discloses.
-- **Builds:** CATEGORY handling; the fixed texts (the decline for advice and forecasts; "reads Filings only"; "not covered, see the list of Covered companies in the README"); the Covered list in the system prompt, which also says that judgments grounded in the Filings are in scope; a README section listing the Covered companies; report rows per category.
+- **Builds:** CATEGORY handling; the fixed texts (the decline for advice and forecasts; "reads Filings only"; "not covered, see the list of Covered companies in the README"); the Covered list in the system prompt, which also says that a question naming any company that isn't Covered is declined even beside a Covered one, that a market price is a source outside the Filings while a figure a Filing reports is in scope, and that judgments grounded in the Filings are in scope; a README section listing the Covered companies; report rows per category.
 - **Tests:** unit: the set has 5 of each category with the expected Outcomes, and the dev set has 2 of each and shares no question with it (AC-44); scripted declines carry the fixed text and keep their offered facts cited (logic of AC-24 and AC-26). Eval: the Unanswerable Eval run per category (AC-25, AC-27). Decline behaviour is developed on the dev set only.
 - **Suggestion for the maintainer:** make one undisclosed-fact question in the Unanswerable set a "latest 10-K" text question (AC-30).
 - **Done when:** the Unanswerable set's results are in the report, with any gap to 18 of 20 recorded.
@@ -514,7 +514,7 @@ Half B · size M · needs S9, S12, S13 (S17 to apply the choice) · closes AC-42
 
 - **Delivers:** Held-out and Unanswerable runs on Haiku, Sonnet and Opus 5.5; the rule's choice; a decision record in `docs/adr/`; the hosted model updated.
 - **Builds:** the per-tier table (accuracy with a paired interval against the best tier, Wrongful refusals, Unsupported numbers, Unanswerable results per category, cost per answer, p50 and p95 latency) and the selection rule as a pure function, which returns "no tier qualifies" with the numbers when even the best tier fails a hard check, leaving the choice to the maintainer.
-- **Tests:** unit: the rule on synthetic tier results, including the case where no cheaper tier qualifies and the case where no tier passes the hard checks (AC-43). Eval: the real runs (AC-42).
+- **Tests:** unit: the rule on synthetic tier results, including the case where no cheaper tier qualifies and the case where no tier passes the Hard checks (AC-43). Eval: the real runs (AC-42).
 - **Done when:** the decision record has its numbers, and a new revision runs the chosen model.
 
 #### S19. Citation precision
@@ -558,7 +558,7 @@ Half C · size M · needs S6 · closes AC-55, AC-56
 Half C · size L · needs S12, S13, S18 · closes AC-57, AC-58
 
 - **Delivers:** `--system orchestrated` in the eval runner and the ship decision.
-- **Builds:** `settings.orchestrated`; the Lead's system prompt and its one tool, `delegate(task)`, defined in `agent.py` and not in `tools.TOOLS`; the Worker loop, which reuses the existing loop with the three tools and ends with `SOURCE:` lines; the hand-over, which renders the named sources from the Worker's Evidence as `search_result` blocks and adds them to the Run's Evidence; parallel Workers when the Lead calls `delegate` several times in one turn; `usage_by_agent` and its cost in Records; the ship rule as a pure function.
+- **Builds:** `settings.orchestrated`; the Lead's system prompt and its one tool, `delegate(task)`, defined in `agent.py` and not in `tools.TOOLS`; the Worker loop, which reuses the existing loop with the three tools and ends with `SOURCE:` lines; the hand-over, which renders the named sources from the Worker's Evidence as `search_result` blocks, which become the Lead's Evidence; parallel Workers when the Lead calls `delegate` several times in one turn; `usage_by_agent` and its cost in Records; the ship rule as a pure function.
 - **Tests:** unit, through `ask()` with a scripted client serving the Lead and the Workers: the Lead's `delegate` result holds only `search_result` blocks whose text equals what the tools returned to that Worker, the Worker's reply text appears in no Lead request, and the MCP tool list is still the three tools (AC-57); the rule on synthetic results, including a gain whose interval touches zero and a gain that breaks the p95 bound (AC-58). Eval: Tuning runs of both systems on the shipped tier (AC-58).
 - **Split point:** land `delegate`, the hand-over and their unit tests first; the eval runs and the rule next.
 - **Done when:** the decision record in `docs/adr/` states whether orchestration ships, with its numbers, and the Held-out numbers are in the report as reported only.
