@@ -57,7 +57,7 @@ def fake_cache(tmp_path, monkeypatch, path, content, lock_content=None):
     monkeypatch.setattr(financebench, "DATA", tmp_path)
 
 
-def test_pages_start_at_1(tmp_path, monkeypatch):
+def test_pages_start_at_1(tmp_path, monkeypatch):  # AC-6, page basis
     # Setup: a question file holding our one made-up question.
     question_file = json.dumps(RAW_QUESTION).encode() + b"\n"
     fake_cache(tmp_path, monkeypatch, financebench.QUESTIONS, question_file)

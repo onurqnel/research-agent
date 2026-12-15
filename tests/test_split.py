@@ -18,7 +18,7 @@ from pathlib import Path
 SPLIT = Path(__file__).parents[1] / "evals" / "sets" / "split.json"
 
 
-def test_split_is_fixed():
+def test_split_is_fixed():  # AC-7
     # Setup: read the saved split; each question has an id, a split and a type.
     questions = json.loads(SPLIT.read_text())["questions"]
     # Run: collect the ids, and count the questions per (split, type) pair.
