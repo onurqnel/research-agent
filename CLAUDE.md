@@ -4,7 +4,7 @@ An agent that answers questions about US public companies from their Filings, ci
 
 ## Docs
 
-- `GLOSSARY.md`: every capitalized term (Filing, Passage, Run, Outcome…) means exactly what its entry says. Write the term, never an entry from its _Avoid_ list, in code, tests and issues.
+- `GLOSSARY.md`: every capitalized term means exactly what its entry says. Write the term, never an entry from its _Avoid_ list, in code, tests and issues.
 - `docs/specs/sec-filings-agent.md`: what to build, as AC-1 to AC-58. Tests cite ACs by number.
 - `docs/plans/sec-filings-agent.md`: how to build it. §12 holds slices S1 to S23, one card each; §4 to §7 hold the modules, data model, contracts and test seams.
 - `docs/adr/`: settled decisions. When work would contradict one, stop and raise it with the maintainer.
@@ -12,15 +12,14 @@ An agent that answers questions about US public companies from their Filings, ci
 
 ## Workflow
 
-- **Tutor while building.** Ask questions and explain each step as you go, tying it to the AI Engineering learning objective it serves.
+- **Tutor while building.** Ask questions and explain each step as you go, tying it to the AI Engineering learning objective it serves. The maintainer is new to Python, so also explain any Python beyond the basics named under Code style.
 - **Spec or glossary change:** use the `revise-spec` skill.
+- **Code that reads badly to the maintainer:** use the `restyle` skill.
 - **Commit:** use the `commit` skill, and get the maintainer's OK on the message first.
 
 ## Code style
 
-Write for a student reading the file for the first time; `tests/test_financebench.py` is the model.
-
-- **Simplicity over complexity.** The plainest code that works, one step at a time.
+- **Simplicity over complexity.** The plainest code that works, one step at a time, for a Python beginner who knows variables, `for` loops, `if`/`else`, lists, dicts and plain functions. Anything beyond those gets a comment saying what it does.
 - **Explicit over clever.** Spell out what a shortcut would hide.
 - **Plain words.** Each file opens with a docstring saying what it does; comments say why, briefly.
 - **Names say what a thing holds.**
