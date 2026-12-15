@@ -16,6 +16,17 @@ An agent that answers questions about US public companies from their Filings, ci
 - **Spec or glossary change:** use the `revise-spec` skill.
 - **Commit:** use the `commit` skill, and get the maintainer's OK on the message first.
 
+## Code style
+
+Write for a student reading the file for the first time; `tests/test_financebench.py` is the model.
+
+- **Simplicity over complexity.** The plainest code that works, one step at a time.
+- **Explicit over clever.** Spell out what a shortcut would hide.
+- **Plain words.** Each file opens with a docstring saying what it does; comments say why, briefly.
+- **Names say what a thing holds.**
+- **Tests read as Setup, Run, Check**, under a short name that says what happens.
+- **Before handing code over**, run `uv run ruff format` and `uv run ruff check`.
+
 ## Rules
 
 - **Test first.** Expected values come from the spec's examples, FinanceBench gold answers or hand computation, never from the code under test.
