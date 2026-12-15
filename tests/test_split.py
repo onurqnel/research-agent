@@ -1,10 +1,6 @@
 """
 Tests for the question split saved in evals/sets/split.json.
-
-The questions are split once into Tuning, used for every decision, and Held-out,
-which is only reported and never tuned on. The split was saved to a file, and this
-test checks that file.
-
+The split was saved to a file, and this test checks that file.
 What we check:
 1. Every question appears exactly once, so no question is in both splits.
 2. Each split holds the expected number of questions of each Question type.

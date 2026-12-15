@@ -23,21 +23,34 @@ def main() -> None:
     if OUT.exists():
         raise SystemExit(f"{OUT} already exists and is never regenerated.")
     # 2. For each type, pick its Tuning questions at random; the rest are Held-out.
-    rng = random.Random(SEED)  # our own generator, untouched by other random calls
+    random_number_generator = random.Random(SEED)
     questions = financebench.questions()
     rows = []
-    for question_type, tuning_count in TUNING.items():
-        # Sorted, so the pick doesn't depend on the order the source file lists them.
-        ids = sorted(q.id for q in questions if q.question_type == question_type)
-        assert len(ids) == 50, (question_type, len(ids))  # each type has 50
-        tuning_ids = set(rng.sample(ids, tuning_count))
-        for question_id in ids:
-            if question_id in tuning_ids:
-                split = "tuning"
-            else:
-                split = "held-out"
-            row = {"id": question_id, "split": split, "question_type": question_type}
-            rows.append(row)
+    for question_type, tuning_questions in TUNING.items():
+        question_ids = sorted(
+            question.id
+            for question in questions
+            if question.question_type == question_type
+        )
+        if len(question_ids) != 50:
+            raise SystemExit(
+                f"Expected 50 {question_type} questions, found {len(question_ids)}."
+            )
+        else:
+            tuning_question_ids = set(
+                random_number_generator.sample(question_ids, tuning_questions)
+            )
+            for question_id in question_ids:
+                if question_id in tuning_question_ids:
+                    split = "tuning"
+                else:
+                    split = "held-out"
+                row = {
+                    "id": question_id,
+                    "split": split,
+                    "question_type": question_type,
+                }
+                rows.append(row)
     # 3. Save one line per question, so a later change shows up as a one-line diff.
     body = ",\n".join("  " + json.dumps(row) for row in rows)
     # In an f-string, {{ and }} write a literal { and }.

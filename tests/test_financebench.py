@@ -38,21 +38,20 @@ RAW_QUESTION = {
 def fake_cache(tmp_path, monkeypatch, path, content, lock_content=None):
     """
     Sets up a fake cache and lock in tmp_path, and points the loader at them.
-
     content       what the cached file holds
     lock_content  what the lock thinks the file holds (default: content, so they match)
     """
-    # 1. Save the file in the cache, so the loader finds it and never downloads it.
+    # Save the file in the cache, so the loader finds it and never downloads it.
     cached_file = tmp_path / path
     cached_file.parent.mkdir(parents=True, exist_ok=True)
     cached_file.write_bytes(content)
-    # 2. Write a lock with the file's fingerprint (sha256). The commit is a dummy.
+    # Write a lock with the file's fingerprintsha256.
     if lock_content is None:
         lock_content = content
     fingerprint = hashlib.sha256(lock_content).hexdigest()
     lock = tmp_path / "financebench.lock"
     lock.write_text(json.dumps({"commit": "dummy", "files": {path: fingerprint}}))
-    # 3. Point the loader at our fake lock and cache instead of the real ones.
+    # Point the loader at our fake lock and cache instead of the real ones.
     monkeypatch.setattr(financebench, "LOCK", lock)
     monkeypatch.setattr(financebench, "DATA", tmp_path)
 
