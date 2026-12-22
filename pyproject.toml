@@ -14,3 +14,7 @@ dev = ["pytest", "ruff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["integration: needs a real database"]
+# --strict-markers: a misspelled marker is an error.
+# -m "not integration": plain pytest runs only the offline unit tests.
+addopts = ["--strict-markers", "-m", "not integration"]
