@@ -1,6 +1,6 @@
 # Spec: SEC Filings Research Agent
 
-Status: agreed, Dec 8, 2026; revised Dec 9, 2026 (AC-9, AC-11, AC-43, AC-44); revised Dec 11, 2026 (half C: AC-52 to AC-58); revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58) · Covers half A, half B and the LangGraph step of the project proposal, and half C (follow-up questions, an adapted embedder and an orchestrated agent) · Phase 2 (tradedss.com) is out of scope
+Status: agreed, Dec 8, 2026; revised Dec 9, 2026 (AC-9, AC-11, AC-43, AC-44); revised Dec 11, 2026 (half C: AC-52 to AC-58); revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58); revised Dec 22, 2026 (AC-41, AC-43, AC-51, AC-58) · Covers half A, half B and the LangGraph step of the project proposal, and half C (follow-up questions, an adapted embedder and an orchestrated agent) · Phase 2 (tradedss.com) is out of scope
 
 Capitalized terms (Filing, Passage, Citation, Outcome and so on) are defined in [GLOSSARY.md](../../GLOSSARY.md) and mean exactly that here.
 
@@ -125,12 +125,12 @@ Each step is done when all of its criteria pass. Tests cite criteria by their AC
 - **AC-38 [B] Each token has a daily cap.** Given a token that has asked 50 questions in the current UTC day, when it asks another, then the request is rejected as rate-limited with the reset time, no model call is made, and other tokens are unaffected. Only asks count toward the cap; MCP calls need a valid token but are not counted. *Test: unit.*
 - **AC-39 [B] Health is open and real.** Given no token, when the health endpoint is called, then it reports healthy only if a database query succeeds, and unhealthy otherwise. *Test: integration.*
 - **AC-40 [B] The database stays awake.** Given the hosted service, then a scheduled call reaches the health endpoint at least once a day. *Test: deploy: the last scheduled run is under 24 hours old.*
-- **AC-41 [B] The hosted service passes the gate.** Given a new deployment, when the Smoke set runs against the hosted endpoint, then it passes the same deterministic checks as the CI gate. *Test: deploy.*
+- **AC-41 [B] The hosted service passes the gate.** Given a new deployment, when the Smoke set runs against the hosted endpoint, then it passes the same deterministic checks as the CI gate. The endpoint doesn't return the full text of cited sources, so the runner reads it from the local database by Source key. *Test: deploy.*
 
 ### Model choice
 
 - **AC-42 [B] Three tiers are benchmarked.** Given the Held-out split and the Unanswerable set, when they run on Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5, each at effort medium, then the report shows per tier: accuracy with a paired interval against the best tier, Wrongful refusals, Unsupported numbers, Unanswerable-set results, cost per answer, and p50 and p95 latency. *Test: eval.*
-- **AC-43 [B] The shipped tier follows the rule.** Given the tier results, then the shipped tier is the cheapest whose accuracy is at most 3 points below the best tier and which passes every Hard check: zero Unsupported numbers on both sets, at least 18 of 20 Unanswerable-set questions not Answered, at most 10 Wrongful refusals, and p95 latency under 20 seconds. If no cheaper tier qualifies, the best tier ships, provided it passes every Hard check itself. If no tier passes, the report says no tier qualifies, with the numbers, and the maintainer decides what ships. The rule is fixed before any tier result exists and is applied once; it is the only choice made from Held-out results. A decision record states the choice with the numbers. *Test: unit, the selection rule on synthetic results; eval, on the real ones.*
+- **AC-43 [B] The shipped tier follows the rule.** Given the tier results, then the shipped tier is the cheapest whose accuracy is at most 3 points below the best tier (the most accurate one, whether or not it passes the Hard checks) and which passes every Hard check: zero Unsupported numbers on both sets, at least 18 of 20 Unanswerable-set questions not Answered, at most 10 Wrongful refusals, and p95 latency under 20 seconds. If no cheaper tier qualifies, the best tier ships, provided it passes every Hard check itself. If it doesn't, no tier qualifies, even when a tier more than 3 points below the best passes every Hard check: the report says so, with the numbers, and the maintainer decides what ships. The rule is fixed before any tier result exists and is applied once; it is the only choice made from Held-out results. A decision record states the choice with the numbers. *Test: unit, the selection rule on synthetic results; eval, on the real ones.*
 
 ### Question sets and the CI gate
 
@@ -147,7 +147,7 @@ Each step is done when all of its criteria pass. Tests cite criteria by their AC
 
 - **AC-49 [LG] The MCP tools work unchanged.** Given the MCP server with no changes, when the LangGraph example loads its tools through the MCP adapters, then it gets the same three tools. *Test: integration.*
 - **AC-50 [LG] Results are reported, not gated.** Given the Smoke set, when the LangGraph example answers it, then its records appear in the report beside the main agent's, marked as not gated, and its failures never fail the build. *Test: CI.*
-- **AC-51 [LG] Citation survival is stated.** Given the LangGraph run, then the report states whether search-result Citations survived LangChain's message layer, based on whether the records contain them. *Test: eval.*
+- **AC-51 [LG] The MCP path has no built-in Citations.** Given the LangGraph run, then the report states that the MCP path carries no built-in Citations, because the MCP tools return structured data and not `search_result` blocks, and that no LangGraph record contains one. *Test: eval.*
 
 ### Half C
 
@@ -165,7 +165,7 @@ Each step is done when all of its criteria pass. Tests cite criteria by their AC
 #### Orchestrated system
 
 - **AC-57 [C] Workers hand over sources, not words.** Given the Orchestrated system, then the Lead receives from each Worker only `search_result` blocks whose text equals text the tools returned to that Worker in the same Run, and no Worker reply text reaches the Lead. The delegation tool is not among the MCP tools; AC-34 still holds. *Test: unit, with a fake model.*
-- **AC-58 [C] Orchestration ships only by rule.** Given Tuning runs of the Full system and the Orchestrated system on the shipped tier, then the Orchestrated system ships only if its accuracy gain has a paired interval above zero and it fails no Hard check of AC-43 that the Full system passes; otherwise it is reported as an ablation. The rule is fixed before any result exists and is applied once; Held-out numbers are only reported. Every Record of the Orchestrated system carries usage and cost per agent. *Test: unit, the rule on synthetic results; eval, on the real ones.*
+- **AC-58 [C] Orchestration ships only by rule.** Given Eval runs of the Full system and the Orchestrated system on the Tuning split and the Unanswerable set, on the shipped tier, then the Orchestrated system ships only if its accuracy gain on the Tuning split has a paired interval above zero and it fails no Hard check of AC-43 that the Full system passes, with at most 5 Wrongful refusals on the Tuning split's 50 questions in place of 10 on the Held-out split's 100; otherwise it is reported as an ablation. The rule is fixed before any result exists and is applied once; Held-out numbers are only reported. Every Record of the Orchestrated system carries usage and cost per agent. *Test: unit, the rule on synthetic results; eval, on the real ones.*
 
 ## Success metrics
 
@@ -193,12 +193,11 @@ Targets are the starting bar. Measured on the Held-out split unless noted; repor
 
 | Question | Who decides | Blocking? |
 | --- | --- | --- |
-| What is the repository's final public name? The proposal says sec-filings-agent; the remote URL says sec-fillings-research-agent; GitHub reports research-agent. | Maintainer | Before the first resume link |
+| What is the repository's final public name? The proposal says sec-filings-agent; the README's title says sec-filings-research-agent; GitHub and the remote URL say research-agent. | Maintainer | Before the first resume link |
 | Are the starting targets reachable? Modern models may already score high with Naive RAG. Revise after half A's baseline; any change is recorded with its numbers. | Maintainer | End of half A |
 | Does the 84-Filing Corpus fit the free hosted database tier? The estimate says yes; measure after ingestion. | Engineering | Before deploy |
 | Does hybrid search beat keyword-only on recall@5? This decides whether embeddings stay. | Eval | End of half A |
 | Is reranking worth its latency? Added only if the eval shows a gain. | Eval | No |
-| Do search-result Citations survive LangChain's message layer? | LangGraph step | No |
 | Can Claude Desktop reach the hosted endpoint with a bearer token, or only through a local bridge? Acceptance uses Claude Code for hosted and Claude Desktop for local. | Engineering | No |
 
 ### Assumptions

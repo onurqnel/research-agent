@@ -123,7 +123,7 @@ One System answering every question in one question set, leaving one Record per 
 _Avoid_: bare "run", benchmark run
 
 **Record**:
-What an Eval run keeps for one question: the Answer, its grade, cost and latency, and the full text of every Passage, Section Page and XBRL fact it cited, so the report can be recomputed without the database.
+What an Eval run keeps for one question: the Answer, its grade, cost and latency, and the full text of every Passage, Section Page and XBRL fact it cited, so the report can be recomputed without the database. Each combination of Search mode, kind of Passage and embedding model compared on recall@5 keeps Records too, holding the Source keys the search returned and no Answer.
 _Avoid_: log, trace, result
 
 **Gold answer**:
@@ -192,7 +192,7 @@ _Avoid_: pipeline, variant
 A System in which the model answers from memory, with no retrieval.
 
 **Naive RAG**:
-The baseline System: fixed-size Passages, dense search only, and the top 5 placed into a single call. With oracle filters, its search is restricted to the Gold Filing's company and fiscal year, taken from FinanceBench's metadata.
+The baseline System: fixed-size Passages, dense search only, and the top 5 placed into a single call. With oracle filters, its search is restricted to the Gold Filing's company and Fiscal year, as the Corpus records them; never FinanceBench's FY label, which can differ.
 
 **Full system**:
 The agent as shipped, with section-aware Passages, the chosen Search mode, the tools, Citations and Answer checks.
@@ -218,7 +218,7 @@ An answerable question whose Outcome is Abstained or Declined.
 _Avoid_: false refusal, over-refusal
 
 **Hard check**:
-A threshold that a Tier or System must meet on its Eval runs to ship, apart from accuracy: zero Unsupported numbers, at least 18 of 20 Unanswerable-set questions not Answered, at most 10 Wrongful refusals, and p95 latency under 20 seconds.
+A threshold that a Tier or System must meet on its Eval runs to ship, apart from accuracy: zero Unsupported numbers, at least 18 of 20 Unanswerable-set questions not Answered, at most 10 Wrongful refusals on the Held-out split (5 on the Tuning split), and p95 latency under 20 seconds.
 _Avoid_: bare "check", ship criterion
 
 **Tier**:

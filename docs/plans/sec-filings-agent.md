@@ -1,6 +1,6 @@
 # Plan: SEC Filings Research Agent
 
-Status: settled Dec 9, 2026; half C added Dec 11, 2026; revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58) · Implements [the spec](../specs/sec-filings-agent.md), AC-1 to AC-58.
+Status: settled Dec 9, 2026; half C added Dec 11, 2026; revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58); revised Dec 22, 2026 (AC-41, AC-43, AC-51, AC-58) · Implements [the spec](../specs/sec-filings-agent.md), AC-1 to AC-58.
 
 How to use it: take the first slice in section 12 whose dependencies are done. Read its card, the ACs it closes in the spec, and the parts of sections 4 to 7 it touches. Claude builds the slices and the maintainer reviews them; the tasks the cards call human tasks stay with the maintainer. An issue may cover part of a slice. Section 8 holds settled decisions; section 14 records the review questions and how they were settled on Dec 9, 2026.
 
@@ -15,8 +15,8 @@ How to use it: take the first slice in section 12 whose dependencies are done. R
 
 ## 2. Starting point
 
-- The repository holds `README.md` and the spec. There is no code and no test. `GLOSSARY.md` defines the spec's terms; `docs/adr/` holds the ADRs.
-- Conventions come from two sibling repositories by the same author. `onurqnel/cli-coding-agent`: uv, pytest, a scripted fake model at the SDK client, JSONL eval records. `onurqnel/tradedss`: hand-computed expected values, database tests on throwaway databases, plain SQL with psycopg 3, FastAPI tested in process against fakes of external services, and no number ever derived from model output.
+- As of Dec 22, 2026 the code is S1a (#1): the FinanceBench loader with its lock, the committed split and its script, and 4 passing unit tests. The rest of this plan is still to build. `GLOSSARY.md` defines the spec's terms; `docs/adr/` holds the ADRs.
+- Conventions come from two sibling repositories by the same author. `onurqnel/coding-agent`: uv, pytest, a scripted fake model at the SDK client, JSONL eval records. `onurqnel/tradedss`: hand-computed expected values, database tests on throwaway databases, plain SQL with psycopg 3, FastAPI tested in process against fakes of external services, and no number ever derived from model output.
 - Claude API facts this design depends on, checked against the Claude docs on Dec 8, 2026:
   - A `tool_result` may carry `search_result` blocks, but then all its blocks must be `search_result` blocks. They hold text only. Citations are on for all search results in a request or for none.
   - A citation of a search result is a `search_result_location` with `source`, `title`, `cited_text`, `search_result_index`, `start_block_index` and `end_block_index` (exclusive). The text block is the smallest citable unit, and `cited_text` is the full text of the cited blocks.
@@ -54,7 +54,7 @@ One flat package, `src/filings_agent/`, as in the proposal, plus `evals/` and `t
 
 | Module | Interface | Hides | ACs |
 | --- | --- | --- | --- |
-| `financebench.py` | `questions()`, `documents()`, `pdf(doc_name) -> Path` | the pinned commit, downloads, sha256 checks against `corpus/financebench.lock`, the `data/` cache, zero-based evidence pages turned 1-based | 1, 6, 17 |
+| `financebench.py` | `questions()`, `filings()`, `pdf(filing_id) -> Path` | the pinned commit, downloads, sha256 checks against `corpus/financebench.lock`, the `data/` cache, zero-based evidence pages turned 1-based | 1, 6, 17 |
 | `ingest.py` | `ingest(conn, doc_names, chunkers, embed) -> IngestReport` | pdfplumber lines with positions, Item headings (table-of-contents pages skipped, 10-Q parts, 8-K items), table line runs, both chunkers, embeddings, re-ingesting one Filing | 1, 2, 3 |
 | `sources.py` | protocol `Sources` with `search(query, ticker=None, form_types=(), fiscal_year=None, k=5)`, `facts(ticker, concept, fiscal_year=None)` and `section(filing_id, name)`; `PostgresSources(conn, mode, chunker)`; `connect()` | SQL, full-text ranking over an OR query, exact cosine search, reciprocal rank fusion, filters, Section text assembly, fact selection | 2, 4, 28–30, 32 |
 | `xbrl.py` | `SecClient(user_agent, transport=None)`, `build_snapshot(conn, client) -> date`, `select_facts(companyfacts, concept, fiscal_year) -> Facts` | the User-Agent, the rate limit, the disk cache, duplicate facts, the fiscal-year rule, concept suggestions | 28–31 |
@@ -62,7 +62,7 @@ One flat package, `src/filings_agent/`, as in the proposal, plus `evals/` and `t
 | `answer.py` | `Answer` and its parts; `build(reply_blocks, evidence) -> Answer`; `check(answer, evidence) -> list[str]`; the fixed texts | the reply format, citation-to-line mapping, quote verification, the number check, CALC arithmetic through stdlib `ast`, the period rule | 18–27 |
 | `tools.py` | `TOOLS` (name, description, input model, `call(sources, input)`), `resolve_company(text)` | ticker, name and alias matching against `corpus/companies.csv`, not-covered results, result models | 5, 33, 34 |
 | `agent.py` | `ask(question, *, history=(), llm, sources, settings=Settings()) -> Run` | the loop, model, effort and round limits, caching, `search_result` rendering, `Evidence`, the retry, refusals, usage; History rendering; with `settings.orchestrated`, the Lead, `delegate`, the Worker loops and the hand-over of sources | 18–27, 30, 52, 57 |
-| `mcp_server.py` | `server(sources) -> FastMCP`; the `filings-mcp` command over stdio | FastMCP registration from `TOOLS` | 33–35 |
+| `mcp_server.py` | `server(sources) -> MCPServer` (FastMCP before version 2 of the MCP SDK); the `filings-mcp` command over stdio | registration from `TOOLS` | 33–35 |
 | `api.py` | `create_app(*, ask, tokens, sources, mcp) -> FastAPI`; protocol `TokenStore` with a PostgreSQL adapter | the bearer check, the daily counter, error shapes, the health query, mounting MCP with its session manager in the app lifespan, the History bounds | 33, 36–39, 53 |
 | `cli.py` | `filings ingest`, `corpus list`, `search`, `snapshot build`, `ask`, `serve`, `token issue`, `token revoke` | argument parsing, environment | none |
 | `evals/` | `run.py` (`--set`, `--system`, `--model`, `--limit`, later `--endpoint`), `systems.py` (Closed-book, Naive RAG), `grade.py`, `report.py` (`--check`) | split loading, Records, recall@5, judge calls, the bootstrap, report and README rendering, the Follow-up set, the ship rules of half C | 6–17, 42–48, 50, 51, 54, 56, 58 |
@@ -191,6 +191,7 @@ One JSON line per question, written as soon as the question finishes, as the cod
 eval_run_id, set, question_id, question, question_type, gold_answer, system, model, effort,
 answer (the Answer), reply_text, cited_sources {source: full text}, failed_checks [...],
 grade {correct, method: numeric | judge | refusal, detail}, judge {model, verdict, rationale} or null,
+mode, chunker, embed_model (of the search behind `retrieved`; null without one, and embed_model null in keyword mode),
 retrieved [5 source keys from one search on the raw question] or null, recalled or null,
 usage {requests, input, output, cache_read, cache_write}, cost_usd, latency_s,
 history [{question, answer}] or null, usage_by_agent {lead, workers: [...]} or null,
@@ -198,6 +199,8 @@ code_version, prompt_sha256, created_at
 ```
 
 `cited_sources` is what lets the report rerun `answer.check` and re-verify every quote without the database (AC-14, AC-19).
+
+Each cell of the recall@5 grid, one Search mode over one chunker's Passages with one embedding model (none in keyword mode), is written as Records too, one per question, so the report can recompute the grid (AC-14). They fill the set, the question, `mode`, `chunker`, `embed_model`, `retrieved` and `recalled`; the fields about a System, a model call or an Answer are null, because no model runs.
 
 ## 7. Tests and seams
 
@@ -223,9 +226,9 @@ Expected values come from the spec's examples, FinanceBench gold answers or hand
 
 ### Tests to copy
 
-This repository has no tests yet. The closest examples are in the sibling repositories:
+This repository's tests cover only the loader and the split so far. The closest examples for the rest are in the sibling repositories:
 
-- `cli-coding-agent/tests/test_agent.py`. `completion()` (lines 15–34) builds responses in the SDK's own type. `fake_api()` (lines 37–51) answers from a script and keeps a copy of every request. `test_read_then_answer` (lines 64–79) drives the top-level `run_agent` and asserts the answer, the history and the second request. Tests of `ask()` take this shape, with the client passed in rather than monkeypatched.
+- `coding-agent/tests/test_agent.py`. `completion()` (lines 15–34) builds responses in the SDK's own type. `fake_api()` (lines 37–51) answers from a script and keeps a copy of every request. `test_read_then_answer` (lines 64–79) drives the top-level `run_agent` and asserts the answer, the history and the second request. Tests of `ask()` take this shape, with the client passed in rather than monkeypatched.
 - `tradedss`, `tests/reference/conftest.py` (lines 1–6 and 193–210). Database tests skip with a reason when no database is configured and fail when `SWING_REQUIRE_DATABASE=1`; each runs on a database created from `template0` and dropped `WITH (FORCE)`. Here the marker is `integration` and CI sets `FILINGS_REQUIRE_DATABASE=1`.
 - `tradedss`, `tests/reference/test_production_api.py` (module docstring). The app runs in process against fakes written from the external service's documented behaviour. The API tests and the fake SEC follow it.
 
@@ -247,7 +250,7 @@ This repository has no tests yet. The closest examples are in the sibling reposi
 
 **D3. Citation granularity.** Chosen: one text block per PDF line. Rejected: (a) one block per Passage, so every quote is a whole Passage of about 400 tokens and citation precision (AC-48) has less to judge; (b) one block per sentence, which is unreliable on PDF text and meaningless for tables.
 
-**D4. Vector index.** Chosen: none; an exact cosine scan after filters over roughly 25,000 rows. Rejected: (a) HNSW, which is approximate, needs `hnsw.iterative_scan` to stay correct under selective company filters, and costs space on a 500 MB tier; (b) IVFFlat, which needs list tuning and has the same filter problem. Add HNSW when search p95 passes 100 ms.
+**D4. Vector index.** Chosen: none; an exact cosine scan after filters over roughly 25,000 rows. Rejected: (a) HNSW, which is approximate, needs `hnsw.iterative_scan` to stay correct under selective company filters, and costs space on a 500 MB tier; (b) IVFFlat, which needs list tuning and has the same filter problem. Add HNSW when search p95 passes 100 ms. Since pgvector 1.0, iterative scans are on by default, which weakens reason (a); S5a (#17) decides whether D4 still holds.
 
 **D5. Keyword query.** Chosen: an OR of the question's lexemes (`plainto_tsquery` with `&` replaced by `|`), ranked by `ts_rank_cd`. Rejected: (a) `plainto_tsquery` or `websearch_to_tsquery` as they are, which AND every word, so long questions match nothing; (b) a BM25 extension, which must be available on Supabase and which the proposal already chose to do without, since fusion uses only rank order.
 
@@ -301,7 +304,7 @@ This repository has no tests yet. The closest examples are in the sibling reposi
 | Prompt injection through filing text | none | structural, as the spec says: read-only tools, Filing text only inside `search_result` blocks |
 | Long Sections, such as a 30-page Item 7, cost tokens and seconds | S11 measurements | measure first; cap pages per call with a continuation hint only if p95 needs it |
 | XBRL concept names differ between companies | S10, Scenario 1 | concept suggestions from labels; Passages remain a fallback |
-| Python 3.14 wheels missing for onnxruntime or psycopg | probe in S1 | fall back to Python 3.13 |
+| Python 3.14 wheels missing for onnxruntime or psycopg | probed in S1a (#1) | settled: every dependency has a 3.14 wheel, so the project stays on 3.14 |
 | Time runs out | slice burn-down | the cut line after S9 |
 | History carries a figure the caller made up | AC-52's unit case | History is never Evidence, so the number check fails any figure that isn't retrieved again; the caller controls History as much as the question, so it adds no new trust |
 | The Orchestrated system multiplies tokens and latency | `usage_by_agent` and p95 in S23 | the ship rule includes AC-43's p95 bound; run 10 Tuning questions first and price the full run |
@@ -333,14 +336,14 @@ Both follow the prototype skill's general rules: throwaway code on its own branc
 
 ### 12.1 Step 0, before any slice
 
-There is no code, so nothing needs refactoring up front. The refactors the plan does need come first in the slice that needs them, as changes with no behaviour change and the existing tests green: S5 (search takes a mode), S7 (S3's search moves behind `Sources`; `InMemorySources` is added), S10 and S11 (`Sources` grows), S14 (MCP is an adapter over `TOOLS`, with no tool change).
+The only code is S1a's loader and split script, so nothing needs refactoring up front. The refactors the plan does need come first in the slice that needs them, as changes with no behaviour change and the existing tests green: S5 (search takes a mode), S7 (S3's search moves behind `Sources`; `InMemorySources` is added), S10 and S11 (`Sources` grows), S14 (MCP is an adapter over `TOOLS`, with no tool change).
 
 Repository prerequisites, for the maintainer:
 
 1. Done Dec 9, 2026: `GLOSSARY.md` defines the spec's capitalized terms.
 2. Done Dec 9, 2026: the project rules are written down: test first, with expected values from the spec, gold answers or hand computation; unit tests never touch the network; never derive or complete a number from model output; never commit a FinanceBench file; never tune on the Held-out split or the Unanswerable set; secrets only in the environment.
 3. Buy prepaid Anthropic credits with auto-reload off and a small OpenRouter credit. Put `SEC_USER_AGENT` (name and email) in the shell environment only.
-4. Create the milestones (half A, half B, LangGraph) and one issue per slice. `/setup-matt-pocock-skills` and then `/to-tickets` do this from this file.
+4. Done Dec 11, 2026: the milestones Half A, Half B, LangGraph and Half C, and the issues #1 to #62, one or more per slice.
 
 ### 12.2 Slices
 
@@ -351,17 +354,17 @@ Half A · size L · needs Step 0 · closes AC-7, AC-8, AC-9, AC-10, AC-13, AC-17
 - **Delivers:** `uv run evals/run.py --system closed-book --limit 5` writes one Record per question and a report with accuracy. It is the first use of the Claude API, cost accounting and CI.
 - **Builds:** `pyproject.toml` (uv, Python 3.14, ruff, pytest markers), `.gitignore` with `data/`, `financebench.py` with `corpus/financebench.lock`, `evals/sets/split.json` (generated once by a seeded, stratified script, then committed as the source of truth; it also holds each question's `grading` label, `numeric` or `text`, proposed by a script that counts the Gold answer's quantities and confirmed by the maintainer, which is a human task), `quantities.py` and numeric grading (the gold value's scale comes from hints such as "in USD millions"; the answer's value comes from its ANSWER line), the `Answer` model, `systems.closed_book`, the Record writer, report v0, `evals/records/NOTICE.md`, and the CI unit job under `unshare -n`.
 - **Tests:** unit: split sizes, strata and no overlap (AC-7); an Eval run that names no set uses Tuning (AC-8); the numeric grading table, including both spec examples, and every question has a `grading` label (AC-9); Abstained or Declined on a Held-out question is graded wrong and counted as a Wrongful refusal (AC-10); Record schema (AC-13); `git ls-files` holds no PDF or FinanceBench file and NOTICE carries both strings (AC-17); the CI job itself (AC-47).
-- **First:** check that uv resolves pdfplumber, psycopg, fastembed, mcp and fastapi on Python 3.14.
+- **First:** check that uv resolves pdfplumber, psycopg, fastembed, mcp and fastapi on Python 3.14 (done in #1: all of them do).
 - **Done when:** CI is green, and a 5-question Eval run on Haiku 5.5 writes Records, their cost and a report.
 - **Split point:** if the session runs long, land the loader, split, Records and CI first, and grading next.
 - **Not here:** PostgreSQL; the judge (text answers show "not graded" until S8).
 
 #### S2. Corpus ingest: pages and fixed-size Passages
 
-Half A · size M · needs S1 (P1 recommended) · closes AC-1, AC-2
+Half A · size M · needs S1 (P1 recommended) · closes AC-1 and AC-2 except its Section part
 
 - **Delivers:** `filings ingest` loads the 84 Filings, and `filings corpus list` lists them.
-- **Builds:** `docker-compose.yml` with `pgvector/pgvector:pg17`, `schema.sql` (company, filing, page, passage, with the generated `tsv` column and its GIN index), `corpus/companies.csv`, `ingest.py` (pdfplumber lines with positions into `page`; a page-bound fixed-size chunker making line runs), the integration-test harness (throwaway database, `FILINGS_REQUIRE_DATABASE`), and the CI integration job.
+- **Builds:** `docker-compose.yml` with `pgvector/pgvector:pg17`, `schema.sql` with every table of section 5 (S4 fills `section`, S10 `xbrl_company`, S15 the token tables), `corpus/companies.csv`, `ingest.py` (pdfplumber lines with positions into `page`; a page-bound fixed-size chunker making line runs), the integration-test harness (throwaway database, `FILINGS_REQUIRE_DATABASE`), and the CI integration job.
 - **Tests:** integration: exactly the 84 Filings the 150 questions reference, from 32 companies (AC-1); a seeded sample of 50 Passages found verbatim in a fresh `extract_text()` of their page (AC-2).
 - **Done when:** a full local ingest has run, with its size and duration written on the issue as input for D4 and the free-tier question.
 - **Not here:** Sections, tables, embeddings.
@@ -371,18 +374,18 @@ Half A · size M · needs S1 (P1 recommended) · closes AC-1, AC-2
 Half A · size M · needs S2 · closes AC-4, AC-5, AC-6
 
 - **Delivers:** `filings search "<query>" --company ... --form ... --year ...`, and recall@5 per system in Records and the report.
-- **Builds:** keyword search (D5), filters through `filing`, `tools.resolve_company` with the not-covered result, recall@5 (one unfiltered search on the raw question; FinanceBench page plus one), `retrieved` and `recalled` in Records, keyword recall on Tuning.
+- **Builds:** keyword search (D5), filters through `filing`, `tools.resolve_company` with the not-covered result, recall@5 (one unfiltered search on the raw question; FinanceBench page plus one), `mode`, `chunker`, `retrieved` and `recalled` in Records, keyword recall on Tuning.
 - **Tests:** integration: every result matches every filter (AC-4). Unit: an uncovered company returns no Passages and the not-covered message (AC-5); recall on Passages at boundary pages (AC-6).
 - **Done when:** keyword recall@5 on Tuning is in the report.
 
 #### S4. Section-aware Passages with whole tables
 
-Half A · size M · needs S3 and the P1 verdict · closes AC-3 and the chunking part of AC-16
+Half A · size M · needs S3 and the P1 verdict · closes AC-3, the Section part of AC-2 and the chunking part of AC-16
 
-- **Delivers:** `chunker=section` Passages that name their Section, the `section` table, and recall@5 for section-aware against fixed-size Passages.
+- **Delivers:** `chunker=section` Passages that name their Section, the `section` rows, and recall@5 for section-aware against fixed-size Passages.
 - **Builds:** Item heading detection (table-of-contents pages skipped, 10-Q parts, 8-K items), table line runs from pdfplumber's table boxes using P1's strategy, the section-aware chunker (about 400 tokens, paragraph boundaries, tables whole even when longer), and `section` rows with line-level bounds.
-- **Tests:** unit: a synthetic page (lines and a table box in JSON) gives one Passage holding the whole table (AC-3); a heading-detection table that includes a table-of-contents page. Integration: the Sections of one 10-K and one 10-Q.
-- **Done when:** recall@5 for both chunkers, keyword mode, on Tuning is in the report.
+- **Tests:** unit: a synthetic page (lines and a table box in JSON) gives one Passage holding the whole table (AC-3); a heading-detection table that includes a table-of-contents page. Integration: the Sections of one 10-K and one 10-Q; a seeded sample of section-aware Passages, each naming the Section that holds its lines, or none outside every Section (AC-2).
+- **Done when:** recall@5 for both chunkers, keyword mode, on Tuning is in the report, computed from Records (section 6.5).
 
 #### S5. Dense search and the Naive RAG baselines
 
@@ -390,7 +393,7 @@ Half A · size M · needs S3 · closes AC-15 and the baselines part of AC-16
 
 - **Delivers:** the Naive RAG and the Naive RAG with an oracle company and fiscal-year filter systems, with Records, and paired comparisons in the report.
 - **First:** search takes a `mode` argument, with only `keyword` so far and the tests green.
-- **Builds:** `BAAI/bge-small-en-v1.5` embeddings (384 dimensions) through fastembed at ingest; the dense mode (exact cosine after filters); `systems.naive_rag` (fixed-size Passages, dense, the top 5 pasted into the prompt as plain text, one call, the ANSWER line); the filtered variant, with company and fiscal year taken from the gold document's metadata and labelled as an oracle in Records and the report; the paired bootstrap (10,000 resamples, fixed seed) and the flip counts.
+- **Builds:** `BAAI/bge-small-en-v1.5` embeddings (384 dimensions) through fastembed at ingest; the dense mode (exact cosine after filters), with `embed_model` in Records; `systems.naive_rag` (fixed-size Passages, dense, the top 5 pasted into the prompt as plain text, one call, the ANSWER line); the filtered variant, with company and Fiscal year taken from the Gold Filing's `filing` row (the company's own label, so Ulta's FinanceBench 2023 filters on 2022) and labelled as an oracle in Records and the report; the paired bootstrap (10,000 resamples, fixed seed) and the flip counts.
 - **Tests:** unit: the interval, the flips and "a gain only when the interval excludes zero" on synthetic Records with hand-computed values (AC-15).
 - **Done when:** the Tuning report compares Closed-book with both Naive RAG variants, with intervals.
 
@@ -399,13 +402,13 @@ Half A · size M · needs S3 · closes AC-15 and the baselines part of AC-16
 Half A · size S · needs S4, S5 · closes the search part of AC-16, with its decision record
 
 - **Delivers:** `mode=hybrid`; the recall@5 grid of keyword, dense and hybrid against section-aware and fixed-size; a decision record in `docs/adr/`.
-- **Builds:** one SQL statement fusing the keyword top 50 and the dense top 50 by reciprocal rank fusion (k = 60); the grid in the report; the decision by the agreed rule (embeddings stay only if hybrid beats keyword-only), taken on Tuning, with Held-out numbers reported in S9.
+- **Builds:** one SQL statement fusing the keyword top 50 and the dense top 50 by reciprocal rank fusion (k = 60); the grid in the report, each cell written as Records (section 6.5); the decision by the agreed rule (embeddings stay only if hybrid beats keyword-only), taken on Tuning, with Held-out numbers reported in S9.
 - **Tests:** integration: on a tiny fixture corpus, hybrid returns the order of hand-computed fusion ranks.
 - **Done when:** a decision record in `docs/adr/` states the shipped mode and chunker with their numbers, and the database size of that configuration is written on the issue. If keyword-only wins, embeddings leave the hosted path.
 
 #### S7. Full system v1: the agent, `search_filings` and built-in Citations
 
-Half A · size L · needs S3 and the P2 verdict · closes AC-18, AC-20 and the unit part of AC-19
+Half A · size L · needs S3, S5 (search's `mode`) and the P2 verdict · closes AC-18, AC-20 and the unit part of AC-19
 
 - **Delivers:** `filings ask "<question>"` prints a cited Answer, and the eval runner gains `--system full`.
 - **First:** S3's search moves behind `Sources` as `PostgresSources`, with S3's tests green; `tests/fakes.py` gets `InMemorySources` and the scripted client.
@@ -427,7 +430,7 @@ Half A · size M · needs S1 (draw the hand-graded answers after S5 and S7) · c
 
 Half A · size M · needs S6, S7, S8 · closes AC-14 and completes AC-16; measures Goals 1 and 2
 
-- **Delivers:** Held-out Eval runs of Closed-book, both Naive RAG variants and the Full system on Haiku 5.5; the recall grid on Held-out; the README table; the CI `report --check` job.
+- **Delivers:** Held-out Eval runs of Closed-book, both Naive RAG variants and the Full system on Haiku 5.5; the recall grid on Held-out, each cell written as Records; the README table; the CI `report --check` job.
 - **Builds:** the report writes `evals/REPORT.md` and the README block between markers, deterministically: seeded bootstrap, sorted rows, fixed number formats.
 - **Tests:** CI: regenerating from the committed Records gives the committed files byte for byte (AC-14).
 - **Done when:** the README shows the table with intervals. This is the cut line: half A is resume-ready.
@@ -476,7 +479,7 @@ Half B · size M · needs S12, and the Unanswerable set and the Unanswerable dev
 Half B · size S · needs S10, S11 · closes AC-34, the stdio half of AC-33 and the local half of AC-35
 
 - **Delivers:** `filings-mcp` with the three tools, and the Claude Desktop setup in the README.
-- **Builds:** FastMCP registration from `TOOLS` (Pydantic results become structured content), the entry point, and a README snippet that includes local database and ingest steps.
+- **Builds:** `MCPServer` registration from `TOOLS` (Pydantic results become structured content), the entry point, and a README snippet that includes local database and ingest steps.
 - **Tests:** unit: the exact tool list, and each tool's only dependency is the read-only `Sources` interface (AC-34). Integration: an MCP client over stdio lists the three tools with the expected input schemas (stdio half of AC-33).
 - **Done when:** a manual check in Claude Desktop answers a sample question with cited Passages.
 
@@ -485,13 +488,13 @@ Half B · size S · needs S10, S11 · closes AC-34, the stdio half of AC-33 and 
 Half B · size L · needs S14 · closes AC-36, AC-37, AC-38, AC-39 and the HTTP half of AC-33
 
 - **Delivers:** `filings serve`, `filings token issue` and `filings token revoke`.
-- **Builds:** `create_app`; `TokenStore` with PostgreSQL and in-memory adapters; the bearer check on `/ask` and `/mcp`; the atomic daily upsert with a cap of 50; 429 with `reset_at` and `Retry-After`; `/health` running `select 1`; FastMCP's Streamable HTTP app mounted at `/mcp` with its session manager in the app lifespan; one JSON log line per ask (token id, Outcome, tokens, latency).
+- **Builds:** `create_app`; `TokenStore` with PostgreSQL and in-memory adapters; the bearer check on `/ask` and `/mcp`; the atomic daily upsert with a cap of 50; 429 with `reset_at` and `Retry-After`; `/health` running `select 1`; the MCP server's Streamable HTTP app mounted at `/mcp` with its session manager in the app lifespan; one JSON log line per ask (token id, Outcome, tokens, latency).
 - **Tests:** unit: a missing, unknown or revoked token gives 401 and the fake `ask` is never called (AC-37); the 51st ask gives 429 with the reset time while another token still works (AC-38). Integration: a valid token gets the Answer (AC-36); `/health` gives 200 with the database and 503 without it (AC-39); an MCP client over HTTP sees the same three tools and input schemas (HTTP half of AC-33).
 - **Split point:** mount `/mcp` in a session of its own if the lifespan wiring takes long.
 
 #### S16. The Smoke set and the CI gate
 
-Half B · size M · needs S13 · closes AC-45, AC-46 and the CI half of AC-24 and AC-26
+Half B · size M · needs S8, S13, S14 (its README section) · closes AC-45, AC-46 and the CI half of AC-24 and AC-26
 
 - **Delivers:** every pull request runs the Smoke set on Haiku 5.5, fails only on deterministic checks, and gets an accuracy-trend comment.
 - **First:** run each of the 5 CI-only decline questions 20 times on Haiku 5.5 and write the decline rate on the issue. If any rate is below 99%, the gate judges those questions by the majority of 3 runs.
@@ -504,7 +507,7 @@ Half B · size M · needs S13 · closes AC-45, AC-46 and the CI half of AC-24 an
 Half B · size L, mostly maintainer steps · needs S15, S16 · closes AC-40, AC-41 and the hosted half of AC-35
 
 - **Delivers:** the public, token-gated service; the reviewer's Claude Code setup; the keepalive.
-- **Builds:** a Dockerfile (uv, slim base, non-root user); the image on GHCR; the Supabase project (schema `filings`, RLS on, a least-privilege role, the session pooler URL); the corpus and snapshot restored from verified dumps; the Container Apps app (scale to zero, secrets); `.github/workflows/keepalive.yml` calling `/health` daily; the hosted Smoke run through `evals/run.py --endpoint`; the README's Claude Code command. The human-only provisioning steps fit a `/wizard` script.
+- **Builds:** a Dockerfile (uv, slim base, non-root user); the image on GHCR; the Supabase project (schema `filings`, RLS on, a least-privilege role, the session pooler URL); the corpus and snapshot restored from verified dumps; the Container Apps app (scale to zero, secrets); `.github/workflows/keepalive.yml` calling `/health` daily; the hosted Smoke run through `evals/run.py --endpoint`, which fills `cited_sources` from the local database by Source key, because `/ask` returns only the Answer (the local database holds the dump the service was restored from); the README's Claude Code command. The human-only provisioning steps fit a `/wizard` script.
 - **Tests:** deploy: the hosted Smoke run passes the gate (AC-41); a scripted MCP client reaches `/mcp` with a token and gets a cited result (hosted half of AC-35); the last keepalive run is under 24 hours old (AC-40); a manual Claude Desktop check before each release.
 - **Done when:** the README's hosted steps work from a clean machine.
 
@@ -513,13 +516,13 @@ Half B · size L, mostly maintainer steps · needs S15, S16 · closes AC-40, AC-
 Half B · size M · needs S9, S12, S13 (S17 to apply the choice) · closes AC-42, AC-43
 
 - **Delivers:** Held-out and Unanswerable runs on Haiku, Sonnet and Opus 5.5; the rule's choice; a decision record in `docs/adr/`; the hosted model updated.
-- **Builds:** the per-tier table (accuracy with a paired interval against the best tier, Wrongful refusals, Unsupported numbers, Unanswerable results per category, cost per answer, p50 and p95 latency) and the selection rule as a pure function, which returns "no tier qualifies" with the numbers when even the best tier fails a hard check, leaving the choice to the maintainer.
-- **Tests:** unit: the rule on synthetic tier results, including the case where no cheaper tier qualifies and the case where no tier passes the Hard checks (AC-43). Eval: the real runs (AC-42).
+- **Builds:** the per-tier table (accuracy with a paired interval against the best tier, Wrongful refusals, Unsupported numbers, Unanswerable results per category, cost per answer, p50 and p95 latency) and the selection rule as a pure function, which returns "no tier qualifies" with the numbers when no cheaper tier qualifies and the best tier fails a Hard check, leaving the choice to the maintainer. The best tier is the most accurate one, found before any Hard check.
+- **Tests:** unit: the rule on synthetic tier results, including the case where no cheaper tier qualifies, the case where no tier passes the Hard checks, and the case where the best tier fails one while a tier more than 3 points below it passes them all, so no tier qualifies (AC-43). Eval: the real runs (AC-42).
 - **Done when:** the decision record has its numbers, and a new revision runs the chosen model.
 
 #### S19. Citation precision
 
-Half B · size S · needs S8, S12 (best run on S18's shipped tier) · closes AC-48
+Half B · size S · needs S8, S12, S18 (it judges the shipped tier's Held-out answers; S9's were made before the Answer checks) · closes AC-48
 
 - **Delivers:** citation precision, published only when the judge agrees with hand checks at least 90% of the time.
 - **Builds:** the judge over every Claim and Citation pair of the Answered Held-out answers, and 40 pairs checked by hand by the maintainer, which also audits the number check as independent evidence for Goal 3.
@@ -530,8 +533,8 @@ Half B · size S · needs S8, S12 (best run on S18's shipped tier) · closes AC-
 LangGraph step · size M · needs S14, S16 · closes AC-49, AC-50, AC-51
 
 - **Delivers:** `examples/langgraph_agent.py` answering the Smoke set through the unchanged MCP tools.
-- **Builds:** langchain-mcp-adapters over stdio and a small tool-calling LangGraph agent on Haiku 5.5; Records in the same schema with `system=langgraph`, marked not gated; a report section; the citation-survival statement computed from the Records; a README section.
-- **Tests:** integration: the adapters load exactly the three tools (AC-49). CI: its Records appear in the report and never fail the build (AC-50). Eval: the survival statement (AC-51).
+- **Builds:** LangChain's MCP loader over stdio (langchain-mcp-adapters was archived in September 2026 and points to `langchain.mcp`; S20a (#58) picks one) and a small tool-calling LangGraph agent on Haiku 5.5; Records in the same schema with `system=langgraph`, marked not gated; a report section; the statement that the MCP path has no built-in Citations, checked against the Records; a README section.
+- **Tests:** integration: the adapters load exactly the three tools (AC-49). CI: its Records appear in the report and never fail the build (AC-50). Eval: the report's statement, and no LangGraph Record holding a Citation (AC-51).
 
 #### S21. Follow-up questions with History
 
@@ -549,7 +552,7 @@ Half C · size M · needs S6 · closes AC-55, AC-56
 
 - **Delivers:** recall@5 rows for the Adapted embedder, dense and hybrid, on both splits, and a decision record.
 - **First:** generate questions for 10 Passages and price the full run (estimate: about $2 on Haiku 5.5 for the Corpus).
-- **Builds:** `evals/embedder.py` with `pairs` (one or two synthetic questions per section-aware Passage, leaving out every Passage on an Evidence page of the 150 questions), `train` (LoRA, rank 8, fixed seed) and `export` (merge, ONNX); the `train` dependency group; an `embed_model` setting that fastembed loads as a custom model; re-embedding into a second column or a local copy so both embedders coexist for the grid. Training pairs and weights stay in `data/` and are never committed.
+- **Builds:** `evals/embedder.py` with `pairs` (one or two synthetic questions per section-aware Passage, leaving out every Passage on an Evidence page of the 150 questions), `train` (LoRA, rank 8, fixed seed) and `export` (merge, ONNX); the `train` dependency group; an `embed_model` setting that fastembed loads as a custom model, written into each Record's `embed_model` so the grid tells the two embedders apart; re-embedding into a second column or a local copy so both embedders coexist for the grid. Training pairs and weights stay in `data/` and are never committed.
 - **Tests:** unit: on a fixture split and fixture Passages, no pair comes from an Evidence page and no pair holds a question or Gold answer text (AC-55). Eval: the grid rows and the ship decision on Tuning (AC-56).
 - **Done when:** the decision record in `docs/adr/` states whether the adapter ships, with its numbers. If it ships, the hosted database is re-embedded from a verified dump, as section 10 says.
 
@@ -559,7 +562,7 @@ Half C · size L · needs S12, S13, S18 · closes AC-57, AC-58
 
 - **Delivers:** `--system orchestrated` in the eval runner and the ship decision.
 - **Builds:** `settings.orchestrated`; the Lead's system prompt and its one tool, `delegate(task)`, defined in `agent.py` and not in `tools.TOOLS`; the Worker loop, which reuses the existing loop with the three tools and ends with `SOURCE:` lines; the hand-over, which renders the named sources from the Worker's Evidence as `search_result` blocks, which become the Lead's Evidence; parallel Workers when the Lead calls `delegate` several times in one turn; `usage_by_agent` and its cost in Records; the ship rule as a pure function.
-- **Tests:** unit, through `ask()` with a scripted client serving the Lead and the Workers: the Lead's `delegate` result holds only `search_result` blocks whose text equals what the tools returned to that Worker, the Worker's reply text appears in no Lead request, and the MCP tool list is still the three tools (AC-57); the rule on synthetic results, including a gain whose interval touches zero and a gain that breaks the p95 bound (AC-58). Eval: Tuning runs of both systems on the shipped tier (AC-58).
+- **Tests:** unit, through `ask()` with a scripted client serving the Lead and the Workers: the Lead's `delegate` result holds only `search_result` blocks whose text equals what the tools returned to that Worker, the Worker's reply text appears in no Lead request, and the MCP tool list is still the three tools (AC-57); the rule on synthetic results, including a gain whose interval touches zero, a gain that breaks the p95 bound and a gain with 6 Wrongful refusals on the 50 Tuning questions (AC-58). Eval: Eval runs of both systems on the Tuning split and the Unanswerable set, on the shipped tier (AC-58).
 - **Split point:** land `delegate`, the hand-over and their unit tests first; the eval runs and the rule next.
 - **Done when:** the decision record in `docs/adr/` states whether orchestration ships, with its numbers, and the Held-out numbers are in the report as reported only.
 
@@ -567,17 +570,17 @@ Half C · size L · needs S12, S13, S18 · closes AC-57, AC-58
 
 ```text
 Step 0 ─► S1 ─► S2 ─► S3 ─┬─► S4 ──────┬─► S6 ─┐
-                          ├─► S5 ──────┘       ├─► S9   ── cut line, half A done
-                          └─► S7 ──────────────┤
+                          └─► S5 ──┬───┘       ├─► S9   ── cut line, half A done
+                                   └─► S7 ─────┤
           S1 ─► S8 ────────────────────────────┘
-S7 ─► S10;  S4 + S7 ─► S11;  S7 ─► S12 ─► S13 ─► S16;  S10 + S11 ─► S14 ─► S15;  S15 + S16 ─► S17
-S9 + S12 + S13 ─► S18;  S8 + S12 ─► S19;  S14 + S16 ─► S20
+S7 ─► S10;  S4 + S7 ─► S11;  S7 ─► S12 ─► S13;  S10 + S11 ─► S14 ─► S15;  S8 + S13 + S14 ─► S16;  S15 + S16 ─► S17
+S9 + S12 + S13 ─► S18;  S8 + S12 + S18 ─► S19;  S14 + S16 ─► S20
 half C:  S12 + S15 ─► S21;  S6 ─► S22;  S12 + S13 + S18 ─► S23
 ```
 
-- The critical path of half A is S1, S2, S3, S4, S6, S9. S5, S7 and S8 can run beside it.
+- The critical path of half A is S1, S2, S3, S4, S6, S9. S5 and then S7 can run beside it, and so can S8.
 - In half B, S10 and S11 are independent; S12's fact Citations need S10.
-- Every one of the 58 ACs is closed by at least one slice. AC-16, AC-19, AC-24, AC-26, AC-33 and AC-35 are split across two slices, as their cards say.
+- Every one of the 58 ACs is closed by at least one slice. AC-16 is split across four slices (S4, S5, S6 and S9), and AC-2, AC-19, AC-24, AC-26, AC-33 and AC-35 across two, as their cards say.
 - Half C comes after S20 and never blocks halves A and B. S22 needs only S6, so it can start once half A is done; S21 needs S12 and S15; S23 needs S12, S13 and S18. Suggested order: S21, S22, S23.
 
 ## 13. ADR candidates
@@ -598,7 +601,7 @@ Considered and dropped: the exact vector scan (an index is easy to add later), r
 | --- | --- | --- |
 | 1 | The glossary doesn't exist. Terms that need a decision: Filing (only Corpus documents, or also the SEC filings an XBRL fact names?), Page (PDF index or the printed number?), Section for 10-Q and 8-K, "latest", Claim versus Calculation | written in Step 0, with `/grill-with-docs` |
 | 2 | Is recall@5 one unfiltered search on the raw question for every system? That is this plan's reading of AC-6 | unfiltered |
-| 3 | Does Naive RAG with a company and fiscal-year filter take its filters from the gold document, as an oracle? | oracle filters, labelled as such |
+| 3 | Does Naive RAG with a company and fiscal-year filter take its filters from the Gold Filing, as an oracle? | oracle filters, labelled as such |
 | 4 | Is the search-mode decision taken on Tuning, with Held-out only reported, so that nothing is tuned on Held-out? | Tuning |
 | 5 | Does AC-20 apply only to replies whose Outcome is answered? A pure decline has no Citations | yes |
 | 6 | Read literally, AC-22 turns a Declined Answer whose offered facts fail twice into Abstained, which breaks AC-24. Keep it Declined and drop the facts? | keep Declined |

@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues for this repo live as GitHub issues; specs live in `docs/specs/` and plans in `docs/plans/`. Use the `gh` CLI for all issue operations.
 
 ## Conventions
 
