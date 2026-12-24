@@ -50,7 +50,7 @@ When Claude fails after the SDK's retries, or the ask passes its 60-second limit
 
 ## 4. Modules and interfaces
 
-One flat package, `src/filings_agent/`, as in the proposal, plus `evals/` and `tests/`. The interface column is everything a caller has to learn. The third column is what the module hides.
+One flat package, `src/sec_filings_agent/`, plus `evals/` and `tests/`. The interface column is everything a caller has to learn. The third column is what the module hides.
 
 | Module | Interface | Hides | ACs |
 | --- | --- | --- | --- |
@@ -632,7 +632,7 @@ Considered and dropped: the exact vector scan (an index is easy to add later), r
 | 11 | No server-side refusal fallback anywhere? | none |
 | 12 | Decision records in `DECISIONS.md`, as the proposal says, or in `docs/adr/`? | `docs/adr/`, where five records already exist |
 | 13 | Does the maintainer write the Unanswerable set? It must come before any decline tuning, and each undisclosed fact must be checked against the Corpus | the maintainer writes it; a unit test checks its composition |
-| 14 | The repository's final name, an open question in the spec | doesn't block code |
+| 14 | The repository's final name | `sec-filings-agent`, decided Dec 24, 2026; the package is `sec_filings_agent` |
 
 Half C was settled on Dec 11, 2026, and withdrawn with the LangGraph step on Dec 24, 2026 (ADR 0015), so rows 15 to 18 no longer apply:
 

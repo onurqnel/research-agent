@@ -1,5 +1,5 @@
 """
-Tests for the FinanceBench loader (src/filings_agent/financebench.py).
+Tests for the FinanceBench loader (src/sec_filings_agent/financebench.py).
 
 The loader downloads FinanceBench files, keeps them in a cache folder, and checks
 each file against its fingerprint in the lock file. These tests never use the
@@ -17,7 +17,7 @@ import json
 
 import pytest
 
-from filings_agent import financebench
+from sec_filings_agent import financebench
 
 FILING = "ACME_2022_10K"  # a made-up Filing name
 PDF_PATH = f"pdfs/{FILING}.pdf"  # where the loader looks for its PDF
