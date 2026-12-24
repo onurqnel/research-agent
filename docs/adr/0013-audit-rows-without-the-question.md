@@ -1,0 +1,3 @@
+# Audit rows live in PostgreSQL and never hold the question
+
+What someone asks about a company can show what they plan to trade, so the service keeps one Audit row per ask with its ids, Outcome or error, cost and timing, and never the question or the Answer. The rows live in the database the service already has, where the Watch can query them, and are deleted after 90 days. A tracing service was rejected because it would be one more vendor that receives the questions, and platform logs alone were rejected because they are hard to query and expire on the platform's terms. The price is that a wrong Answer can't be investigated from the row: whoever reports it has to send the question along with the ask id.

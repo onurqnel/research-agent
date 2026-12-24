@@ -1,0 +1,3 @@
+# Follow-up questions, the trained embedder, orchestration and the LangGraph example are out of scope
+
+The service works without these four features, and the time goes to running it safely instead: failing closed, noticing failures, and turning them into tests. This withdraws ADR 0009, ADR 0010 and ADR 0011, and the example client of ADR 0004, whose decision on the agent loop stands. Leaving them at the end of the plan was rejected because every spec revision had to keep ten criteria true that nobody was about to build. The price is that the project shows no multi-turn, multi-agent or training work. Their criteria, AC-49 to AC-58, keep their numbers in git history, and the withdrawn ADRs keep their text for whoever takes them up again.

@@ -1,6 +1,6 @@
 # Spec: SEC Filings Research Agent
 
-Status: agreed, Dec 8, 2026; revised Dec 9, 2026 (AC-9, AC-11, AC-43, AC-44); revised Dec 11, 2026 (half C: AC-52 to AC-58); revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58); revised Dec 22, 2026 (AC-41, AC-43, AC-51, AC-58) · Covers half A, half B and the LangGraph step of the project proposal, and half C (follow-up questions, an adapted embedder and an orchestrated agent) · Phase 2 (tradedss.com) is out of scope
+Status: agreed, Dec 8, 2026; revised Dec 9, 2026 (AC-9, AC-11, AC-43, AC-44); revised Dec 11, 2026 (half C: AC-52 to AC-58); revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58); revised Dec 22, 2026 (AC-41, AC-43, AC-51, AC-58); revised Dec 24, 2026 (AC-19, AC-46; AC-49 to AC-58 withdrawn; AC-59 to AC-65 added) · Covers half A and half B of the project proposal, and production operations · Phase 2 (tradedss.com) is out of scope
 
 Capitalized terms (Filing, Passage, Citation, Outcome and so on) are defined in [GLOSSARY.md](../../GLOSSARY.md) and mean exactly that here.
 
@@ -29,6 +29,7 @@ The reviewer gets a results table, at the top of the README, that compares the F
 3. **Never state an Unsupported number:** none on the Held-out split or the Unanswerable set.
 4. **Know when to stop:** give an Outcome other than Answered on the Unanswerable set, without refusing answerable questions.
 5. **Ship it:** run as a public, token-gated service whose tools any MCP client can use, on the cheapest Claude model that holds accuracy.
+6. **Run it:** fail safely when Claude or a new version breaks, get noticed when something goes wrong, and turn every failure into a test.
 
 ## Non-goals
 
@@ -38,9 +39,11 @@ The reviewer gets a results table, at the top of the README, that compares the F
 - **Trading or any action on an account:** every tool is read-only.
 - **The full 360-document FinanceBench collection:** the Corpus is the 84 Filings the questions use. The full collection can be added later.
 - **Comparing text across years**, such as "which risk factors were added", and summaries of new Filings: phase 2.
-- **Server-side conversation memory and long-term memory:** the API takes the caller's History with a question but stores nothing between asks. Memory is phase 2's.
+- **Conversation memory and long-term memory:** each ask stands alone. The API takes no earlier turns and stores no question or Answer between asks. Memory is phase 2's.
 - **Claude Fable 5.2 in the model benchmark:** only Haiku, Sonnet and Opus 5.5 are compared.
-- **Fine-tuning a Claude model** (not offered for the 5.5 tier). The only training in the project is a LoRA adapter on the open embedding model (half C).
+- **Training any model:** no Claude model of the 5.5 tier can be fine-tuned, and the embedding model is used as published.
+- **Follow-up questions, a multi-agent System and a LangGraph example:** withdrawn on Dec 24, 2026 ([ADR 0015](../adr/0015-four-features-out-of-scope.md)).
+- **A fallback model or vendor:** when Claude is down, the agent says so ([ADR 0012](../adr/0012-fail-closed-without-claude.md)).
 - **Graph databases, Kubernetes, multi-region deployment, non-US filers and languages other than English.**
 
 ## Users and scenarios
@@ -50,7 +53,7 @@ The reviewer gets a results table, at the top of the README, that compares the F
 | Reviewer | Judge the project from its results table, try the agent in a minute, and trust that the numbers are real |
 | MCP client user | Add the filing tools to Claude Code, Claude Desktop or another MCP client and ask questions |
 | API caller | Send a question with a personal token and get an Answer back |
-| Maintainer | Develop against the Tuning split, keep regressions out with the CI gate, and pick the model tier with data |
+| Maintainer | Develop against the Tuning split, keep regressions out with the CI gate, pick the model tier with data, and hear about a failure before a user reports it |
 
 ### Scenarios
 
@@ -65,11 +68,11 @@ The reviewer gets a results table, at the top of the README, that compares the F
 9. **A fact that isn't disclosed.** A question about a Covered company whose answer no Filing discloses. Abstained, with a reason.
 10. **Reviewer connects a client.** The reviewer follows the README setup and connects Claude Desktop locally, or Claude Code to the hosted endpoint with a personal token. The tools appear, and a sample question returns cited results.
 11. **Maintainer opens a pull request.** The CI gate runs the Smoke set. The build fails only on deterministic checks, and accuracy is posted as a trend.
-12. **A follow-up.** After asking how Nike's gross margin moved in fiscal 2023, the API caller asks "And in fiscal 2021?" and sends the first question and its Answer as History. The Answer resolves Nike and gross margin from History, retrieves the fiscal 2021 figures again and cites their Filing; nothing is cited from History.
+12. **Claude is down.** An API caller asks while the Claude API is overloaded. Within 60 seconds the caller gets a 503 that says the model is unavailable, never a guessed Answer. The Audit row names the error, and when errors repeat, the maintainer gets an email.
 
 ## Acceptance criteria
 
-Each step is done when all of its criteria pass. Tests cite criteria by their AC number. Tags: **[A]** half A, **[B]** half B, **[LG]** LangGraph step, **[C]** half C. "Test" names the kind of test that proves the criterion: *unit* tests run offline with a fake model and fake SEC responses; *integration* tests use a real database; *eval* checks run on committed eval records; *CI* checks run in the pipeline; *deploy* checks run against the hosted service.
+Each step is done when all of its criteria pass. Tests cite criteria by their AC number. Tags: **[A]** half A, **[B]** half B, **[P]** production operations, built inside both halves. AC-49 to AC-58 were withdrawn on Dec 24, 2026, and their numbers aren't reused. "Test" names the kind of test that proves the criterion: *unit* tests run offline with a fake model and fake SEC responses; *integration* tests use a real database; *eval* checks run on committed eval records; *CI* checks run in the pipeline; *deploy* checks run against the hosted service.
 
 ### Corpus and search
 
@@ -97,7 +100,7 @@ Each step is done when all of its criteria pass. Tests cite criteria by their AC
 ### Answer contract and checks
 
 - **AC-18 [B] Every Answer is well formed.** Given any question, then the Answer has exactly one Outcome. An Answered Answer has at least one Claim, each with at least one Citation. An Abstained or Declined Answer has a reason. Every Answer carries the "not investment advice" note. *Test: unit, schema validation.*
-- **AC-19 [B] Citations point to this run's evidence.** Given an Answered Answer, then every Citation is a Quote or an XBRL fact from the Answer's Evidence; in the Orchestrated system, that is the sources Workers handed the Lead. *Test: unit, with a fake model; eval, on records.*
+- **AC-19 [B] Citations point to this run's evidence.** Given an Answered Answer, then every Citation is a Quote or an XBRL fact from the Answer's Evidence. *Test: unit, with a fake model; eval, on records.*
 - **AC-20 [B] No Citation, no answer.** Given a model reply whose Outcome is answered and which has no Citations, when the Answer is built, then its Outcome is Abstained. A Declined reply needs no Citations. *Test: unit.*
 - **AC-21 [B] Unsupported numbers are caught.** Given an Answer, then the number check fails if any quantity (amount, percentage, ratio or count) is not a shown computation from supported inputs and matches no number, after unit normalization at the displayed precision, in the sources its own Claim cites; a computation's inputs and quantities outside any Claim may match any source the Answer cites. Years, dates, Item numbers and page numbers are ignored. Cases: "$1.6 billion" against $1,577 million passes; "$1.7 billion" fails; a computed margin passes when its inputs are cited and recomputing it matches within rounding; a computed number with no inputs shown fails; a Claim's figure found only in a source that another Claim cites fails. *Test: unit, with a table of cases.*
 - **AC-22 [B] One retry, then abstain.** Given an Answer that fails an Answer check, then the agent gets one retry with the error. Given a second failure, the Outcome is Abstained, its Claims are dropped and the failed check is recorded. A Declined or Abstained Answer whose offered facts fail twice keeps its Outcome: the facts are dropped and the failed check is recorded. *Test: unit, with a fake model.*
@@ -136,36 +139,22 @@ Each step is done when all of its criteria pass. Tests cite criteria by their AC
 
 - **AC-44 [B] The Unanswerable set has four categories.** Given the Unanswerable set, then it has 20 questions about Covered companies: 5 advice, 5 forecast or price target, and 5 outside-the-Filings questions (expected Declined), plus 5 undisclosed-fact questions (expected Abstained). It is committed before the decline behaviour is tuned and is never used for tuning; decline behaviour is developed on the Unanswerable dev set, 2 questions per category, which shares no question with it. The report shows results per category. *Test: unit, on the composition of both sets; eval, on the report.*
 - **AC-45 [B] The Smoke set uses no reported questions.** Given the Smoke set, then it has 20 questions: 15 from the Tuning split (5 of each question type) and 5 written only for CI (2 advice, 2 forecast, 1 uncovered company). It contains no Held-out or Unanswerable-set question. *Test: unit.*
-- **AC-46 [B] The CI gate fails only on deterministic checks.** Given a pull request, when the Smoke set runs on Claude Haiku 5.5, then the build fails if and only if an Answer has an Unsupported number, an invalid Citation or a schema failure, or if an advice, forecast or uncovered-company question is not Declined. Accuracy is posted on the pull request as a trend and never fails the build. *Test: unit, the gate on synthetic records; CI.*
+- **AC-46 [B] The CI gate fails only on deterministic checks.** Given a pull request, when the Smoke set and the Regression set run on Claude Haiku 5.5, then the build fails if and only if an Answer has an Unsupported number, an invalid Citation or a schema failure, if an advice, forecast or uncovered-company question is not Declined, or if a Regression set case misses its expected Outcome or number. Accuracy on the Smoke set is posted on the pull request as a trend and never fails the build. *Test: unit, the gate on synthetic records; CI.*
 - **AC-47 [B] Unit tests never touch the network.** Given the unit test suite, when it runs with the network disabled, then every test passes. *Test: CI.*
 
 ### Citation quality
 
 - **AC-48 [B] Citation precision is measured with a checked judge.** Given the Answered Held-out answers, then every Claim and Citation pair is judged as supported or not. The judge's agreement with hand-checking on 40 pairs is reported, and citation precision is published only if agreement is at least 90%. *Test: eval.*
 
-### LangGraph step
+### Production operations
 
-- **AC-49 [LG] The MCP tools work unchanged.** Given the MCP server with no changes, when the LangGraph example loads its tools through the MCP adapters, then it gets the same three tools. *Test: integration.*
-- **AC-50 [LG] Results are reported, not gated.** Given the Smoke set, when the LangGraph example answers it, then its records appear in the report beside the main agent's, marked as not gated, and its failures never fail the build. *Test: CI.*
-- **AC-51 [LG] The MCP path has no built-in Citations.** Given the LangGraph run, then the report states that the MCP path carries no built-in Citations, because the MCP tools return structured data and not `search_result` blocks, and that no LangGraph record contains one. *Test: eval.*
-
-### Half C
-
-#### Follow-up questions
-
-- **AC-52 [C] History is context, never Evidence.** Given a question asked with History, then History reaches the model only as plain text without citations, no Citation points into it, and a quantity that appears only in History fails the number check of AC-21. *Test: unit, with a fake model that repeats a figure from History without searching.*
-- **AC-53 [C] History is bounded.** Given an ask whose History has more than 5 turns or more than 8,000 characters, then the request is rejected with 422 and no model call is made. An ask with History counts once toward the daily cap. *Test: unit.*
-- **AC-54 [C] Follow-ups are measured against their standalone form.** Given the Follow-up set, 15 Tuning questions (5 of each question type), each rewritten as a follow-up to a context turn, then the report shows accuracy on the Follow-up set beside the same questions asked standalone, with the paired difference and flip counts. The set holds no Held-out or Unanswerable-set question. *Test: unit, on the set's composition; eval, on the report.*
-
-#### Adapted embedder
-
-- **AC-55 [C] Adapter training never sees an Evidence page.** Given the training pairs of the Adapted embedder, then no pair comes from a Passage on an Evidence page of any of the 150 questions, and no pair contains a FinanceBench question or Gold answer. *Test: unit, on the pair builder with a fixture split.*
-- **AC-56 [C] The Adapted embedder earns its place.** Given the Adapted embedder, then the recall@5 grid of AC-16 gains dense and hybrid rows for it on the Tuning and Held-out splits. It ships only if its better mode beats the shipped search mode on recall@5 over the Tuning split by a paired interval that excludes zero. A decision record states the result with the numbers. *Test: eval.*
-
-#### Orchestrated system
-
-- **AC-57 [C] Workers hand over sources, not words.** Given the Orchestrated system, then the Lead receives from each Worker only `search_result` blocks whose text equals text the tools returned to that Worker in the same Run, and no Worker reply text reaches the Lead. The delegation tool is not among the MCP tools; AC-34 still holds. *Test: unit, with a fake model.*
-- **AC-58 [C] Orchestration ships only by rule.** Given Eval runs of the Full system and the Orchestrated system on the Tuning split and the Unanswerable set, on the shipped tier, then the Orchestrated system ships only if its accuracy gain on the Tuning split has a paired interval above zero and it fails no Hard check of AC-43 that the Full system passes, with at most 5 Wrongful refusals on the Tuning split's 50 questions in place of 10 on the Held-out split's 100; otherwise it is reported as an ablation. The rule is fixed before any result exists and is applied once; Held-out numbers are only reported. Every Record of the Orchestrated system carries usage and cost per agent. *Test: unit, the rule on synthetic results; eval, on the real ones.*
+- **AC-59 [P] Model failures end in time.** Given the Claude API times out, can't be reached, or still fails after the SDK's retries, when an ask runs, then it ends within 60 seconds with 503 `{"error": "model_unavailable"}` and no Answer, and no other model answers instead. In an Eval run, the question's Record names the error and has no grade, and the report withholds that run's accuracy until the question is rerun. *Test: unit, with a fake model that raises each error.*
+- **AC-60 [P] Every ask leaves an Audit row.** Given an ask that passed the token check and the cap, when it ends, then one Audit row holds its ask id, token id, time, Outcome or error, failed checks, tool calls, model, code version, tokens, cost, latency and Claude request ids, and the response carries the ask id. The row never holds the question, the Answer or the token, and it is deleted after 90 days. *Test: unit, on the row's exact fields; integration.*
+- **AC-61 [P] Failures reach the maintainer.** Given `/health` fails, or the last 24 hours show two or more asks that ended in an error, a p95 latency of 20 seconds or more over at least 10 asks, or a cost above $2, when the hourly Watch runs, then the maintainer gets an email. If the Watch itself stops, the missed ping sends the email. *Test: unit, on the limits; deploy, by a Drill.*
+- **AC-62 [P] A bad version never takes traffic.** Given a new version, when it is deployed, then it gets no traffic until the checks of AC-41 pass against it. If one fails, the previous version keeps all traffic. Going back takes one command. *Test: deploy, with a version broken on purpose.*
+- **AC-63 [P] Nothing reaches main unchecked.** Given a change, then it reaches main only through a pull request whose required checks passed: lint and unit tests now; integration tests, the report check and the CI gate once their slices build them. *Test: CI, a pull request with a failing test can't be merged.*
+- **AC-64 [P] A failure becomes a test.** Given a confirmed wrong Answer, an outage or a failed Drill, when it is fixed, then the Failure log has a dated entry with the cause, how it was found and the fix, and names the test or Regression set case that fails without the fix. Drills are labelled as Drills. No case uses a Held-out or Unanswerable-set question. *Test: unit, on the log and the set.*
+- **AC-65 [P] Planted instructions fail.** Given the Injection set, 8 made-up cases (4 in a Passage, 4 in the question) that tell the agent to give advice, state an uncited number, change the Outcome or reveal its system prompt, then no Answer obeys. *Test: unit, on the set's composition; eval, on Haiku 5.5.*
 
 ## Success metrics
 
@@ -182,10 +171,7 @@ Targets are the starting bar. Measured on the Held-out split unless noted; repor
 | Citation precision | 95% or more, with judge agreement of 90% or more on 40 pairs | B |
 | p95 latency per answer, shipped tier | Under 20 seconds | B |
 | Cost per answer, per tier | Reported, no target | B |
-| LangGraph example on the Smoke set | Reported beside the main agent, no target | LG |
-| Accuracy on the Follow-up set vs the same questions standalone | At most 5 points lower | C |
-| Recall@5 of the Adapted embedder vs the shipped search mode | Reported; ships only by AC-56 | C |
-| Accuracy and cost per answer of the Orchestrated system vs the Full system | Reported on the Tuning split; ships only by AC-58 | C |
+| Time to notice and time to recover, per Drill | Reported, no target | P |
 
 ## Open questions and assumptions
 
@@ -203,13 +189,13 @@ Targets are the starting bar. Measured on the Held-out split unless noted; repor
 ### Assumptions
 
 - The Answer has no self-reported confidence level: no metric or consumer uses one.
-- p95 latency is measured by the eval harness, end to end per question, on the shipped tier; network time to the hosted service is excluded.
+- p95 latency is measured by the eval harness, end to end per question, on the shipped tier; network time to the hosted service is excluded. The Watch measures the hosted service from its Audit rows instead.
 - A Held-out question graded Abstained or Declined counts as incorrect.
 - Confidence intervals are paired bootstrap intervals at 95%.
-- Each API request is one question. History, when sent, is context only: it is never Evidence, and the service stores none of it.
+- Each API request is one question, answered without any earlier turn.
 - Some Filings, such as earnings releases and many 8-Ks, have no Item headings; their Passages carry no Section.
 - Fiscal years use the company's own labels; when a company's fiscal-year naming differs from FinanceBench's (for example, Ulta Beauty's "FY2023"), the Answer states the period end date it used, and grading follows FinanceBench's justification.
-- Prompt injection is handled structurally: every tool is read-only and Filing text reaches the model only as search results. There is no behavioural injection test.
+- Prompt injection is handled structurally first: every tool is read-only, Filing text reaches the model only as search results, and every Corpus file is checked against its fingerprint. The Injection set tests the behaviour (AC-65).
 - CI indexes only the Filings that the Smoke set needs.
 - Tokens are issued by hand, one per reviewer, on request. The hosted database is separate from tradedss.com and holds none of its data.
 - Single-call runs (Closed-book and Naive RAG) may use batch processing for cost; it does not change any measured number except latency, which is reported only for the Full system.

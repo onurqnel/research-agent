@@ -1,13 +1,13 @@
 # Plan: SEC Filings Research Agent
 
-Status: settled Dec 9, 2026; half C added Dec 11, 2026; revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58); revised Dec 22, 2026 (AC-41, AC-43, AC-51, AC-58) · Implements [the spec](../specs/sec-filings-agent.md), AC-1 to AC-58.
+Status: settled Dec 9, 2026; half C added Dec 11, 2026; revised Dec 14, 2026 (AC-19, AC-21, AC-22, AC-26, AC-28, AC-43, AC-58); revised Dec 22, 2026 (AC-41, AC-43, AC-51, AC-58); revised Dec 24, 2026 (AC-19, AC-46; AC-49 to AC-58 withdrawn; AC-59 to AC-65 added) · Implements [the spec](../specs/sec-filings-agent.md), AC-1 to AC-48 and AC-59 to AC-65.
 
 How to use it: take the first slice in section 12 whose dependencies are done. Read its card, the ACs it closes in the spec, and the parts of sections 4 to 7 it touches. Claude builds the slices and the maintainer reviews them; the tasks the cards call human tasks stay with the maintainer. An issue may cover part of a slice. Section 8 holds settled decisions; section 14 records the review questions and how they were settled on Dec 9, 2026.
 
 ## 1. Summary
 
-- 23 vertical slices: S1 to S9 are half A, and the cut line is after S9; S10 to S19 are half B; S20 is the LangGraph step; S21 to S23 are half C (follow-up questions, the Adapted embedder, the Orchestrated system). Every AC maps to at least one slice.
-- Half C changes no settled card. Each of its features is measured against what it would replace, and the embedder and the Orchestrated system ship only by a rule fixed before their results exist.
+- 24 vertical slices: S1 to S9 are half A, and the cut line is after S9; S10 to S19 are half B; S24 to S28 are production operations and sit inside both halves (section 12.3). S20 to S23 were withdrawn on Dec 24, 2026 (ADR 0015), and their numbers aren't reused. Every AC maps to at least one slice.
+- Production operations say what happens when something breaks: the agent fails closed without Claude, every ask leaves an Audit row, a new version takes traffic only after its checks pass, and a failure becomes a test (D21 to D23).
 - One deep entry point, `ask(question) -> Run`, serves the API, the CLI and the eval runner. It is also the one behavioural test seam.
 - Built-in Citations decide the Answer's shape. The model replies in a fixed line format, and code builds and checks the Answer from the cited text blocks, because citations can't be combined with structured outputs.
 - PostgreSQL holds the Corpus, the XBRL snapshot and the hand-issued tokens. The Corpus and the snapshot are derived data: they are rebuilt, never migrated.
@@ -15,7 +15,7 @@ How to use it: take the first slice in section 12 whose dependencies are done. R
 
 ## 2. Starting point
 
-- As of Dec 22, 2026 the code is S1a (#1): the FinanceBench loader with its lock, the committed split and its script, and 4 passing unit tests. The rest of this plan is still to build. `GLOSSARY.md` defines the spec's terms; `docs/adr/` holds the ADRs.
+- As of Dec 24, 2026 the code is S1a (#1) and S1b (#2): the FinanceBench loader with its lock, the committed split and its script, the licence notice, the offline CI unit job, and 6 passing unit tests. The rest of this plan is still to build. `GLOSSARY.md` defines the spec's terms; `docs/adr/` holds the ADRs.
 - Conventions come from two sibling repositories by the same author. `onurqnel/coding-agent`: uv, pytest, a scripted fake model at the SDK client, JSONL eval records. `onurqnel/tradedss`: hand-computed expected values, database tests on throwaway databases, plain SQL with psycopg 3, FastAPI tested in process against fakes of external services, and no number ever derived from model output.
 - Claude API facts this design depends on, checked against the Claude docs on Dec 8, 2026:
   - A `tool_result` may carry `search_result` blocks, but then all its blocks must be `search_result` blocks. They hold text only. Citations are on for all search results in a request or for none.
@@ -31,9 +31,9 @@ How to use it: take the first slice in section 12 whose dependencies are done. R
 MCP client ── stdio ──────────────────────────► mcp_server ──────────┐
 MCP client ── HTTP + token ────► api /mcp ────► mcp_server ──────────┤
 API caller ── token, 50 a day ─► api /ask ────► agent.ask ──┐        ├──► tools ──► Sources ──► PostgreSQL:
-eval runner, CLI ──────────────────────────────► agent.ask ──┴────────┘             Corpus, XBRL snapshot, tokens
+eval runner, CLI ──────────────────────────────► agent.ask ──┴────────┘             Corpus, XBRL snapshot, tokens, Audit rows
                                                  agent.ask ──► Claude Messages API
-half C:   /ask may carry History ─► agent.ask;   Orchestrated: Lead ──delegate──► Workers ──► tools
+hourly:       Watch ──► /health and the Audit rows ──► ping ──► email when a limit is crossed or the ping stops
 offline jobs:  financebench ──► ingest ──► PostgreSQL        xbrl (SEC, fair access) ──► PostgreSQL
 eval only:     evals/grade ──► judge on OpenRouter (not a Claude model)
 ```
@@ -46,7 +46,7 @@ An ask, step by step:
 4. The final reply goes through `answer.build`, which turns lines into Claims and citations into Citations, and then `answer.check`. A failed Answer check gets one retry; a second failure gives an Abstained Answer with no Claims, except that a Declined or Abstained Answer keeps its Outcome and drops the facts it offered.
 5. `ask` returns a `Run`: the Answer, usage, latency, tool calls, failed checks and the full text of every cited source. The eval runner writes it into a Record.
 
-Half C adds two variations of step 2 and step 3, both behind the same `ask`. With History, the earlier turns go into the user message as plain text before the question (D18). In the Orchestrated system, the Lead's only tool is `delegate`; each call runs a Worker loop over the same three tools, and code hands the Lead the Worker's chosen Passages as `search_result` blocks taken from the Worker's Evidence (D19).
+When Claude fails after the SDK's retries, or the ask passes its 60-second limit, `ask` raises `ModelUnavailable` and there is no Answer (D21). However an ask ends, `api` writes one Audit row and returns the ask id (D22).
 
 ## 4. Modules and interfaces
 
@@ -61,12 +61,11 @@ One flat package, `src/filings_agent/`, as in the proposal, plus `evals/` and `t
 | `quantities.py` | `parse(text) -> list[Quantity]`, `close(a, b, rel)`, `shown_as(quantity, value) -> bool` | currency, percent, ratio and count forms; scale words; negatives in parentheses; displayed precision; years, dates, Items, pages and form names left out | 9, 21 |
 | `answer.py` | `Answer` and its parts; `build(reply_blocks, evidence) -> Answer`; `check(answer, evidence) -> list[str]`; the fixed texts | the reply format, citation-to-line mapping, quote verification, the number check, CALC arithmetic through stdlib `ast`, the period rule | 18–27 |
 | `tools.py` | `TOOLS` (name, description, input model, `call(sources, input)`), `resolve_company(text)` | ticker, name and alias matching against `corpus/companies.csv`, not-covered results, result models | 5, 33, 34 |
-| `agent.py` | `ask(question, *, history=(), llm, sources, settings=Settings()) -> Run` | the loop, model, effort and round limits, caching, `search_result` rendering, `Evidence`, the retry, refusals, usage; History rendering; with `settings.orchestrated`, the Lead, `delegate`, the Worker loops and the hand-over of sources | 18–27, 30, 52, 57 |
+| `agent.py` | `ask(question, *, llm, sources, settings=Settings()) -> Run`, or `ModelUnavailable` | the loop, model, effort and round limits, the 60-second limit, caching, `search_result` rendering, `Evidence`, the retry, refusals, model errors, usage | 18–27, 30, 59, 65 |
 | `mcp_server.py` | `server(sources) -> MCPServer` (FastMCP before version 2 of the MCP SDK); the `filings-mcp` command over stdio | registration from `TOOLS` | 33–35 |
-| `api.py` | `create_app(*, ask, tokens, sources, mcp) -> FastAPI`; protocol `TokenStore` with a PostgreSQL adapter | the bearer check, the daily counter, error shapes, the health query, mounting MCP with its session manager in the app lifespan, the History bounds | 33, 36–39, 53 |
-| `cli.py` | `filings ingest`, `corpus list`, `search`, `snapshot build`, `ask`, `serve`, `token issue`, `token revoke` | argument parsing, environment | none |
-| `evals/` | `run.py` (`--set`, `--system`, `--model`, `--limit`, later `--endpoint`), `systems.py` (Closed-book, Naive RAG), `grade.py`, `report.py` (`--check`) | split loading, Records, recall@5, judge calls, the bootstrap, report and README rendering, the Follow-up set, the ship rules of half C | 6–17, 42–48, 50, 51, 54, 56, 58 |
-| `evals/embedder.py` | `pairs(conn, split) -> list[Pair]`, `train(pairs, seed) -> Path`, `export(path) -> Path` | synthetic questions per Passage, the Evidence-page exclusion, LoRA training, merging the adapter, ONNX export; its dependencies (torch, peft, sentence-transformers) live only in a `train` dependency group | 55, 56 |
+| `api.py` | `create_app(*, ask, tokens, sources, mcp) -> FastAPI`; protocol `TokenStore` with a PostgreSQL adapter | the bearer check, the daily counter, error shapes, the health query, mounting MCP with its session manager in the app lifespan, the Audit row, the ask id header | 33, 36–39, 59, 60 |
+| `cli.py` | `filings ingest`, `corpus list`, `search`, `snapshot build`, `ask`, `serve`, `token issue`, `token revoke`, `watch` | argument parsing, environment, the Watch's limits | 61 |
+| `evals/` | `run.py` (`--set`, `--system`, `--model`, `--limit`, later `--endpoint`), `systems.py` (Closed-book, Naive RAG), `grade.py`, `report.py` (`--check`) | split loading, Records, recall@5, judge calls, the bootstrap, report and README rendering, the Regression set, the Injection set | 6–17, 42–48, 59, 64, 65 |
 
 Deletion test: without `tools.py`, company resolution, not-covered handling and result shapes would be written twice, once for the agent and once for MCP. Without the `Sources` protocol, every agent test would need PostgreSQL. Both earn their place. Every other module is concrete, with one implementation and no interface of its own.
 
@@ -109,7 +108,7 @@ create table filings.xbrl_company (
   cik text primary key references filings.company (cik),
   fetched_at timestamptz not null,
   facts jsonb not null);                                 -- companyfacts as the SEC served it
--- Kept, not derived: a rebuild never touches these two.
+-- Kept, not derived: a rebuild never touches these three.
 create table filings.api_token (
   id bigint generated always as identity primary key, name text not null,
   sha256 text not null unique,                           -- the token itself is never stored
@@ -117,6 +116,19 @@ create table filings.api_token (
 create table filings.token_usage (
   token_id bigint references filings.api_token, day date,   -- UTC day
   asks int not null, primary key (token_id, day));
+create table filings.ask_audit (                         -- one Audit row per ask
+  id uuid primary key,                                   -- the ask id the caller gets back
+  token_id bigint not null references filings.api_token,
+  started_at timestamptz not null,
+  outcome text, error text,                              -- exactly one of the two
+  failed_checks text[] not null, tool_calls int not null,
+  model text not null, code_version text not null,
+  input_tokens int not null, output_tokens int not null,
+  cache_read_tokens int not null, cache_write_tokens int not null,
+  cost_usd numeric not null, latency_s real not null,
+  claude_request_ids text[] not null,
+  check ((outcome is null) <> (error is null)));
+create index on filings.ask_audit (started_at);
 ```
 
 Rules the schema can't show:
@@ -126,6 +138,7 @@ Rules the schema can't show:
 - Page numbers are 1-based PDF page indexes everywhere. FinanceBench's zero-based `evidence_page_num` is converted once, in `financebench.py`.
 - The snapshot's as-of date is its earliest `fetched_at`. A fact's fiscal year is the `fy` of its earliest-filed instance, because companyfacts' `fy` belongs to the filing and comparative values carry later years. Facts with the same concept, unit, period and value collapse to their earliest filing; a restated value from a later filing stays as its own fact. `get_financial_facts` returns each value with its Filing, and the system prompt states the rule: the value the named Filing reported (the latest fact filed no later than it), otherwise the most recent fact (AC-28).
 - `corpus/companies.csv` (FinanceBench name, ticker, CIK, aliases; 32 rows checked by hand) and `corpus/financebench.lock` (the commit and the sha256 of every downloaded file) are committed. Neither holds FinanceBench content.
+- `ask_audit` has no column for the question, the Answer or the token (AC-60). The Watch deletes rows older than 90 days. When the database fails in the middle of an ask, the same fields go to the platform log as one JSON line.
 
 Whether this fits the free Supabase tier (500 MB) is an open question in the spec. A rough estimate for the shipped configuration: page text about 35 MB, section-aware Passages with `tsv` and the GIN index about 100 MB, embeddings about 40 MB, the XBRL snapshot about 30 to 60 MB after compression, so roughly 200 to 250 MB. S2 and S6 measure it with `pg_total_relation_size`. Fixed-size Passages serve only the eval and stay local.
 
@@ -179,9 +192,11 @@ One input model per tool feeds both the Anthropic tool definition and the MCP in
 
 | Route | Auth | Success | Failure |
 | --- | --- | --- | --- |
-| `POST /ask` with `{"question": "..."}`, 1 to 1,000 characters, and optional `"history": [{"question": "...", "answer": "..."}]`, at most 5 turns and 8,000 characters in all (a 422 otherwise, before any model call) | bearer token, counted | 200 with the Answer | 401 `{"error": "unauthorized"}` for a missing, unknown or revoked token; 429 `{"error": "rate_limited", "reset_at": "<next 00:00 UTC>"}` with `Retry-After`; 422 for a bad body; 503 when the database is down. A 401 or 429 never calls the model |
+| `POST /ask` with `{"question": "..."}`, 1 to 1,000 characters | bearer token, counted | 200 with the Answer | 401 `{"error": "unauthorized"}` for a missing, unknown or revoked token; 429 `{"error": "rate_limited", "reset_at": "<next 00:00 UTC>"}` with `Retry-After`; 422 for a bad body; 503 when the database is down; 503 `{"error": "model_unavailable"}` within 60 seconds when Claude fails (AC-59). A 401 or 429 never calls the model |
 | `GET /health` | none | 200 `{"status": "ok"}` when `select 1` succeeds | 503 `{"status": "unhealthy"}` |
 | `/mcp`, Streamable HTTP | bearer token, not counted | MCP | 401 |
+
+Every ask that passes the token check and the cap returns its ask id in the `X-Ask-Id` header, on success and on failure (AC-60).
 
 ### 6.5 Eval Record
 
@@ -194,7 +209,7 @@ grade {correct, method: numeric | judge | refusal, detail}, judge {model, verdic
 mode, chunker, embed_model (of the search behind `retrieved`; null without one, and embed_model null in keyword mode),
 retrieved [5 source keys from one search on the raw question] or null, recalled or null,
 usage {requests, input, output, cache_read, cache_write}, cost_usd, latency_s,
-history [{question, answer}] or null, usage_by_agent {lead, workers: [...]} or null,
+error {type, message} or null (the model failure; the Answer and the grade are then null),
 code_version, prompt_sha256, created_at
 ```
 
@@ -220,7 +235,7 @@ Three edge seams exist only because an AC asks for a unit test that `ask()` can'
 
 - `xbrl.SecClient(transport=...)`: `httpx.MockTransport` plays the SEC (AC-31), with an injected clock for the rate assertion. httpx is already a direct dependency for the judge (S8), and the MCP SDK and FastAPI's test client use it too.
 - `api.create_app(tokens=..., ask=...)`: an in-memory `TokenStore` and an `ask` that fails on any call (AC-37, AC-38).
-- Pure functions tested with a table of cases where the AC says so: `quantities` (AC-9), `answer.check` (AC-21), the chunker on a synthetic page given as lines and table boxes in JSON so that no FinanceBench page is committed (AC-3), recall on boundary pages (AC-6), the bootstrap and flip counts (AC-15), the tier rule (AC-43) and the CI gate (AC-46).
+- Pure functions tested with a table of cases where the AC says so: `quantities` (AC-9), `answer.check` (AC-21), the chunker on a synthetic page given as lines and table boxes in JSON so that no FinanceBench page is committed (AC-3), recall on boundary pages (AC-6), the bootstrap and flip counts (AC-15), the tier rule (AC-43), the CI gate (AC-46) and the Watch's limits (AC-61).
 
 Expected values come from the spec's examples, FinanceBench gold answers or hand computation, never from the code under test.
 
@@ -236,11 +251,11 @@ This repository's tests cover only the loader and the split so far. The closest 
 
 | Layer | When it runs | ACs |
 | --- | --- | --- |
-| unit | every push, offline. CI runs this job inside a fresh network namespace (`sudo unshare -n`), which is the literal AC-47 condition | 3, 5–13, 15, 18–23, 28–31, 34, 37, 38, 43–46, 52, 53, 55, 57, and the logic of 24, 26, 54 and 58 |
-| integration | every push, against a PostgreSQL service container | 1, 2, 4, 28, 32, 33, 36, 39, 49 |
-| eval | on demand; reports come from committed Records | 16, 19, 23, 25, 27, 42–44, 48, 51, 54, 56, 58 |
-| CI | every pull request | 14, 17, 24, 26, 46, 47, 50 |
-| deploy | after each deployment | 35, 40, 41 |
+| unit | every push, offline. CI runs this job inside a fresh network namespace (`sudo unshare -n`), which is the literal AC-47 condition | 3, 5–13, 15, 18–23, 28–31, 34, 37, 38, 43–46, 59–61, 64, 65, and the logic of 24 and 26 |
+| integration | every push, against a PostgreSQL service container | 1, 2, 4, 28, 32, 33, 36, 39, 60 |
+| eval | on demand; reports come from committed Records | 16, 19, 23, 25, 27, 42–44, 48, 65 |
+| CI | every pull request | 14, 17, 24, 26, 46, 47, 63 |
+| deploy | after each deployment | 35, 40, 41, 61, 62 |
 
 ## 8. Decisions and alternatives
 
@@ -256,7 +271,7 @@ This repository's tests cover only the loader and the split so far. The closest 
 
 **D6. Where the XBRL snapshot lives.** Chosen: each company's companyfacts JSON as one `jsonb` row, with selection in pure Python (`select_facts`). Rejected: (a) a normalized fact table, which allows SQL filters but means hundreds of thousands of rows and an ETL step; (b) gzipped JSON files in the image or the repository, which add tens of megabytes and a second home for data.
 
-**D7. Schema changes.** Chosen: one idempotent `schema.sql`; derived tables are rebuilt; the token tables only get additive changes. Rejected: (a) numbered migrations with checksums, as in tradedss, which pay off when data can't be rebuilt, and here only two small tables can't; (b) Alembic with an ORM, a framework for two tables.
+**D7. Schema changes.** Chosen: one idempotent `schema.sql`; derived tables are rebuilt; the token and audit tables only get additive changes. Rejected: (a) numbered migrations with checksums, as in tradedss, which pay off when data can't be rebuilt, and here only three small tables can't; (b) Alembic with an ORM, a framework for three tables.
 
 **D8. Test seam.** Chosen: `ask()` with a scripted client and `InMemorySources`. Rejected: (a) agent tests on a real database, which need Docker for every unit run and break AC-47; (b) mocks of internal functions, which couple tests to the implementation, so every refactor breaks them.
 
@@ -278,11 +293,13 @@ This repository's tests cover only the loader and the split so far. The closest 
 
 **D17. What numeric grading reads.** Chosen: the ANSWER line, which every system, the baselines included, is asked to write. Rejected: (a) any quantity anywhere in the reply, which is lenient and can match an input instead of the result; (b) the judge for numbers too, which the spec rules out.
 
-**D18. How follow-up questions work.** (ADR 0009) Chosen: stateless History. The caller sends earlier questions and answers with the new question; `ask` puts them into the user message as plain text, labelled as context and not Evidence, and each ask is a new Run that retrieves its own Evidence. A figure carried over from History without being retrieved again fails the number check, so the grounding guarantee holds across turns. Rejected: (a) a server-side `conversation` table with the full message history sent again, which the API allows because citations in assistant turns may be sent back, but which stores user data, needs a retention policy and stretches Evidence across Runs, so AC-19 would change meaning; (b) query rewriting by a separate model call before the loop, which adds a call and is the classifier ADR 0007 already rejected. MCP clients need nothing: they hold the conversation themselves.
+D18 to D20 were withdrawn on Dec 24, 2026 (ADR 0015), and their numbers aren't reused.
 
-**D19. How the Orchestrated system passes evidence between agents.** (ADR 0010) Chosen: a Worker ends with `SOURCE: <source key>` lines; code looks the keys up in the Worker's Evidence and gives the Lead those texts as `search_result` blocks in the `delegate` tool result. The Lead cites them, and `answer.build` and `answer.check` run unchanged. Rejected: (a) the Worker's reply text as the tool result, which lets model-written numbers reach the Lead and breaks "never derive a number from model output"; (b) the Worker's cited blocks passed on as they are, which the API rejects with a 400 because a `text` block with citations may not appear in user content; (c) `delegate` as a fourth tool in `tools.TOOLS`, which would change the MCP tool list and break AC-33 and AC-34. Workers run on Haiku 5.5 at effort `medium`; the Lead runs on the shipped tier.
+**D21. When Claude fails.** (ADR 0012) Chosen: the SDK's own retries inside a 60-second limit for the whole ask, then `ModelUnavailable`: a 503 from `/ask`, a Record with an `error` in an Eval run. Rejected: (a) another model or vendor as a fallback, which has no built-in Citations or mixes two Tiers' numbers; (b) an Abstained Answer, which would say the Filings hold no support when nobody looked; (c) the SDK's defaults, a 10-minute timeout and two retries, so one call could take half an hour; (d) a retry loop of our own around the SDK's, which multiplies requests while Claude is overloaded.
 
-**D20. What gets fine-tuned.** (ADR 0011) Chosen: a LoRA adapter on `BAAI/bge-small-en-v1.5` (rank 8, multiple-negatives ranking loss, fixed seed), trained on questions that Haiku 5.5 writes for section-aware Passages, with every Passage on an Evidence page of the 150 questions left out so that neither split's decision is contaminated. The adapter is merged, exported to ONNX and loaded through fastembed as a custom model, so the service gains no dependency; training dependencies live in a `train` dependency group. Rejected: (a) fine-tuning a Claude model, which isn't offered for the 5.5 tier (the only Claude fine-tuning was Claude 3 Haiku on Bedrock, now retired); (b) LoRA on an open-weight answering model, which loses built-in Citations (ADR 0003) and Goal 5's Claude model, and trains on CC BY-NC material; (c) training on the Tuning questions themselves, 50 questions, too few to train on and the split the decision is taken on.
+**D22. What the service keeps about an ask.** (ADR 0013) Chosen: one Audit row in PostgreSQL per ask, without the question or the Answer, deleted after 90 days. Rejected: (a) a tracing service, a second vendor that would receive the questions; (b) a JSON log line alone, which is hard to query for the Watch and expires with the platform's log.
+
+**D23. How a new version goes live.** (ADR 0014) Chosen: a new revision with no traffic, the hosted checks against its own address, then the switch. Rejected: (a) checking after the switch, so users meet the failure first; (b) a separate staging service, a second system to pay for and keep the same.
 
 ## 9. Risks
 
@@ -295,20 +312,19 @@ This repository's tests cover only the loader and the split so far. The closest 
 | Haiku 5.5 doesn't keep to the reply format or cites the wrong lines | prototype P2 | an example in the system prompt; the retry; lenient parsing of extra lines |
 | Runs can't be made deterministic (`temperature` returns a 400) | the same question flips between runs | the gate checks only deterministic properties, as the spec says; report flip counts; never relax a check to stop a flaky run |
 | Goal 3 is enforced by the same check that reports it, so the reported count is zero by construction | report | report what the check caught and what the retry rescued; S19's hand audit of 40 pairs and the citation judge give independent evidence |
-| Supabase free tier: 500 MB, pauses after a week idle, Data API exposes `public` | size query; keepalive failures | only the shipped chunker goes to the hosted database; daily `/health`; schema `filings`, RLS on, a least-privilege role |
-| GitHub stops scheduled workflows in a public repository after 60 days without activity | keepalive history | say so in the README; re-enable when needed |
+| Supabase free tier: 500 MB, pauses after a week idle, Data API exposes `public` | size query; Watch failures | only the shipped chunker goes to the hosted database; daily `/health`; schema `filings`, RLS on, a least-privilege role |
+| GitHub stops scheduled workflows in a public repository after 60 days without activity | a missed ping | the Watch pings an outside service after each healthy run, so silence sends an email (AC-61); re-enable the workflow then |
 | Cold start on Azure Container Apps with scale to zero and an embedding model | first-request latency | if keyword-only search ships, no model loads; latency targets exclude hosting anyway |
-| Cost overruns | `cost_usd` in Records | prepaid credits with auto-reload off; price every full run on 10 questions first; develop on Haiku 5.5; the tier benchmark is estimated at tens of dollars |
+| Cost overruns | `cost_usd` in Records and Audit rows; the Watch emails above $2 a day | prepaid credits with auto-reload off; price every full run on 10 questions first; develop on Haiku 5.5; the tier benchmark is estimated at tens of dollars |
 | The SEC throttles the snapshot build | 403 or 429 responses | User-Agent with name and email from the environment, at most 8 requests a second, disk cache, one build per snapshot |
 | FinanceBench licence | CI | no FinanceBench file in git; `evals/records/NOTICE.md` carries CC BY-NC 4.0 and the paper citation |
-| Prompt injection through filing text | none | structural, as the spec says: read-only tools, Filing text only inside `search_result` blocks |
+| Prompt injection through filing text or the question | the Injection set's results (AC-65) | structural first: read-only tools, Filing text only inside `search_result` blocks, every Corpus file checked against its fingerprint |
 | Long Sections, such as a 30-page Item 7, cost tokens and seconds | S11 measurements | measure first; cap pages per call with a continuation hint only if p95 needs it |
 | XBRL concept names differ between companies | S10, Scenario 1 | concept suggestions from labels; Passages remain a fallback |
 | Python 3.14 wheels missing for onnxruntime or psycopg | probed in S1a (#1) | settled: every dependency has a 3.14 wheel, so the project stays on 3.14 |
 | Time runs out | slice burn-down | the cut line after S9 |
-| History carries a figure the caller made up | AC-52's unit case | History is never Evidence, so the number check fails any figure that isn't retrieved again; the caller controls History as much as the question, so it adds no new trust |
-| The Orchestrated system multiplies tokens and latency | `usage_by_agent` and p95 in S23 | the ship rule includes AC-43's p95 bound; run 10 Tuning questions first and price the full run |
-| Synthetic training questions are too easy, so the adapter learns little | S22 recall rows | report it; the adapter ships only by AC-56, so a weak one costs nothing but the run |
+| The Claude API is slow or down | `model_unavailable` in the Audit rows | a 60-second limit and a clear 503, never a guessed Answer (D21); the Watch emails when errors repeat |
+| A failure goes unnoticed, as in tradedss, where a job wrote nothing for nine days in October 2026 (tradedss #70) | a missed ping | an alarm that also fires on silence (AC-61), tested by a Drill |
 
 ## 10. Migration and rollback
 
@@ -318,9 +334,9 @@ The project is new, so "migration" means moving between versions of derived data
 | --- | --- | --- |
 | Corpus, chunker or search mode | build locally, verify AC-1, AC-2 and recall, `pg_dump` the derived tables, restore into Supabase | keep the previous dump and restore it, a matter of minutes. Chunker and mode are settings, and both chunkers coexist locally |
 | Derived table schema | edit `schema.sql`, rebuild | rebuild from the previous commit |
-| Token tables | additive `alter table ... add column if not exists` only | old code ignores new columns; nothing destructive ever runs |
+| Token and audit tables | additive `alter table ... add column if not exists` only | old code ignores new columns; nothing destructive ever runs |
 | XBRL snapshot | a new build with a new as-of date; the previous dump is kept | restore the previous dump |
-| Service image | a new Azure Container Apps revision from a GHCR tag | reactivate the previous revision and send it all traffic |
+| Service image | a new Azure Container Apps revision from a GHCR tag, with no traffic until the hosted checks pass (AC-62) | one command sends all traffic back to the previous revision |
 | Shipped tier or effort | environment variables on a new revision | the previous revision |
 | Eval Records and report | committed Records are only added; a rerun replaces its file in one commit | `git revert`; `report --check` regenerates |
 | A leaked token | `filings token revoke <id>` sets `revoked_at` | issue a new token |
@@ -343,7 +359,7 @@ Repository prerequisites, for the maintainer:
 1. Done Dec 9, 2026: `GLOSSARY.md` defines the spec's capitalized terms.
 2. Done Dec 9, 2026: the project rules are written down: test first, with expected values from the spec, gold answers or hand computation; unit tests never touch the network; never derive or complete a number from model output; never commit a FinanceBench file; never tune on the Held-out split or the Unanswerable set; secrets only in the environment.
 3. Buy prepaid Anthropic credits with auto-reload off and a small OpenRouter credit. Put `SEC_USER_AGENT` (name and email) in the shell environment only.
-4. Done Dec 11, 2026: the milestones Half A, Half B, LangGraph and Half C, and the issues #1 to #62, one or more per slice.
+4. Done Dec 11, 2026: the milestones Half A, Half B, LangGraph and Half C, and the issues #1 to #62, one or more per slice. On Dec 24, 2026 #58 to #62 were closed as not planned, with the milestones LangGraph and Half C, and #63 to #72 were added for S24 to S28.
 
 ### 12.2 Slices
 
@@ -364,7 +380,7 @@ Half A · size L · needs Step 0 · closes AC-7, AC-8, AC-9, AC-10, AC-13, AC-17
 Half A · size M · needs S1 (P1 recommended) · closes AC-1 and AC-2 except its Section part
 
 - **Delivers:** `filings ingest` loads the 84 Filings, and `filings corpus list` lists them.
-- **Builds:** `docker-compose.yml` with `pgvector/pgvector:pg17`, `schema.sql` with every table of section 5 (S4 fills `section`, S10 `xbrl_company`, S15 the token tables), `corpus/companies.csv`, `ingest.py` (pdfplumber lines with positions into `page`; a page-bound fixed-size chunker making line runs), the integration-test harness (throwaway database, `FILINGS_REQUIRE_DATABASE`), and the CI integration job.
+- **Builds:** `docker-compose.yml` with `pgvector/pgvector:pg17`, `schema.sql` with every table of section 5 (S4 fills `section`, S10 `xbrl_company`, S15 the token tables, S26 `ask_audit`), `corpus/companies.csv`, `ingest.py` (pdfplumber lines with positions into `page`; a page-bound fixed-size chunker making line runs), the integration-test harness (throwaway database, `FILINGS_REQUIRE_DATABASE`), and the CI integration job.
 - **Tests:** integration: exactly the 84 Filings the 150 questions reference, from 32 companies (AC-1); a seeded sample of 50 Passages found verbatim in a fresh `extract_text()` of their page (AC-2).
 - **Done when:** a full local ingest has run, with its size and duration written on the issue as input for D4 and the free-tier question.
 - **Not here:** Sections, tables, embeddings.
@@ -488,7 +504,7 @@ Half B · size S · needs S10, S11 · closes AC-34, the stdio half of AC-33 and 
 Half B · size L · needs S14 · closes AC-36, AC-37, AC-38, AC-39 and the HTTP half of AC-33
 
 - **Delivers:** `filings serve`, `filings token issue` and `filings token revoke`.
-- **Builds:** `create_app`; `TokenStore` with PostgreSQL and in-memory adapters; the bearer check on `/ask` and `/mcp`; the atomic daily upsert with a cap of 50; 429 with `reset_at` and `Retry-After`; `/health` running `select 1`; the MCP server's Streamable HTTP app mounted at `/mcp` with its session manager in the app lifespan; one JSON log line per ask (token id, Outcome, tokens, latency).
+- **Builds:** `create_app`; `TokenStore` with PostgreSQL and in-memory adapters; the bearer check on `/ask` and `/mcp`; the atomic daily upsert with a cap of 50; 429 with `reset_at` and `Retry-After`; `/health` running `select 1`; the MCP server's Streamable HTTP app mounted at `/mcp` with its session manager in the app lifespan; one Audit row per ask (S26); a 503 when Claude fails (S25).
 - **Tests:** unit: a missing, unknown or revoked token gives 401 and the fake `ask` is never called (AC-37); the 51st ask gives 429 with the reset time while another token still works (AC-38). Integration: a valid token gets the Answer (AC-36); `/health` gives 200 with the database and 503 without it (AC-39); an MCP client over HTTP sees the same three tools and input schemas (HTTP half of AC-33).
 - **Split point:** mount `/mcp` in a session of its own if the lifespan wiring takes long.
 
@@ -496,10 +512,10 @@ Half B · size L · needs S14 · closes AC-36, AC-37, AC-38, AC-39 and the HTTP 
 
 Half B · size M · needs S8, S13, S14 (its README section) · closes AC-45, AC-46 and the CI half of AC-24 and AC-26
 
-- **Delivers:** every pull request runs the Smoke set on Haiku 5.5, fails only on deterministic checks, and gets an accuracy-trend comment.
+- **Delivers:** every pull request runs the Smoke set and the Regression set (S28) on Haiku 5.5, fails only on deterministic checks, and gets an accuracy-trend comment.
 - **First:** run each of the 5 CI-only decline questions 20 times on Haiku 5.5 and write the decline rate on the issue. If any rate is below 99%, the gate judges those questions by the majority of 3 runs.
 - **Builds:** `evals/sets/smoke.jsonl` (15 Tuning questions, 5 per type, and 5 CI-only ones: 2 advice, 2 forecast, 1 uncovered company); the gate as a function over Records; the workflow (restore the cached dump of the Smoke Filings, rebuilt when ingest code or the lock changes; run; gate; post the accuracy comment with `gh`); repository secrets for Anthropic and OpenRouter; `filings ingest --smoke`, which loads only the Smoke set's Filings and becomes the README's local MCP path (the hosted path is the one-minute path, AC-35).
-- **Tests:** unit: the set's composition, with no Held-out or Unanswerable question (AC-45); the gate on synthetic Records fails if and only if there is an Unsupported number, an invalid Citation, a schema failure or a missed decline, and never on accuracy (AC-46).
+- **Tests:** unit: the set's composition, with no Held-out or Unanswerable question (AC-45); the gate on synthetic Records fails if and only if there is an Unsupported number, an invalid Citation, a schema failure, a missed decline or a missed Regression set case, and never on accuracy (AC-46).
 - **Done when:** a pull request shows the gate's result and the trend comment.
 
 #### S17. Deploy on Azure Container Apps and Supabase
@@ -507,7 +523,7 @@ Half B · size M · needs S8, S13, S14 (its README section) · closes AC-45, AC-
 Half B · size L, mostly maintainer steps · needs S15, S16 · closes AC-40, AC-41 and the hosted half of AC-35
 
 - **Delivers:** the public, token-gated service; the reviewer's Claude Code setup; the keepalive.
-- **Builds:** a Dockerfile (uv, slim base, non-root user); the image on GHCR; the Supabase project (schema `filings`, RLS on, a least-privilege role, the session pooler URL); the corpus and snapshot restored from verified dumps; the Container Apps app (scale to zero, secrets); `.github/workflows/keepalive.yml` calling `/health` daily; the hosted Smoke run through `evals/run.py --endpoint`, which fills `cited_sources` from the local database by Source key, because `/ask` returns only the Answer (the local database holds the dump the service was restored from); the README's Claude Code command. The human-only provisioning steps fit a `/wizard` script.
+- **Builds:** a Dockerfile (uv, slim base, non-root user); the image on GHCR; the Supabase project (schema `filings`, RLS on, a least-privilege role, the session pooler URL); the corpus and snapshot restored from verified dumps; the Container Apps app (scale to zero, secrets); `.github/workflows/keepalive.yml` calling `/health` daily, which S27 turns into the hourly Watch; the hosted Smoke run through `evals/run.py --endpoint`, which fills `cited_sources` from the local database by Source key, because `/ask` returns only the Answer (the local database holds the dump the service was restored from); the README's Claude Code command. The human-only provisioning steps fit a `/wizard` script.
 - **Tests:** deploy: the hosted Smoke run passes the gate (AC-41); a scripted MCP client reaches `/mcp` with a token and gets a cited result (hosted half of AC-35); the last keepalive run is under 24 hours old (AC-40); a manual Claude Desktop check before each release.
 - **Done when:** the README's hosted steps work from a clean machine.
 
@@ -528,43 +544,47 @@ Half B · size S · needs S8, S12, S18 (it judges the shipped tier's Held-out an
 - **Builds:** the judge over every Claim and Citation pair of the Answered Held-out answers, and 40 pairs checked by hand by the maintainer, which also audits the number check as independent evidence for Goal 3.
 - **Tests:** unit: precision withheld below 90% agreement. Eval: the real run.
 
-#### S20. The LangGraph example
+#### S24. A repository a reviewer can trust
 
-LangGraph step · size M · needs S14, S16 · closes AC-49, AC-50, AC-51
+Half A · size M · first, before S1c · closes AC-63's first part and a gap in AC-7
 
-- **Delivers:** `examples/langgraph_agent.py` answering the Smoke set through the unchanged MCP tools.
-- **Builds:** LangChain's MCP loader over stdio (langchain-mcp-adapters was archived in September 2026 and points to `langchain.mcp`; S20a (#58) picks one) and a small tool-calling LangGraph agent on Haiku 5.5; Records in the same schema with `system=langgraph`, marked not gated; a report section; the statement that the MCP path has no built-in Citations, checked against the Records; a README section.
-- **Tests:** integration: the adapters load exactly the three tools (AC-49). CI: its Records appear in the report and never fail the build (AC-50). Eval: the report's statement, and no LangGraph Record holding a Citation (AC-51).
+- **Delivers:** a README that says what works today, pull requests with required checks, and a split and a loader that can't drift unnoticed.
+- **Builds:** S24a: the README (what is built, what isn't, the architecture, the proof of the offline CI job, how the work is shared between the maintainer and Claude), one project name, and a licence that leaves out `evals/records/`. S24b: a `pull_request` trigger, ruff in CI, read-only workflow permissions, secret scanning and Dependabot alerts, and a ruleset on `main` that requires a pull request and its checks but no approval, because there is one maintainer. S24c: a fingerprint over each question's id, split and Question type; the loader checks a download before it saves it.
+- **Tests:** CI: a pull request with a failing test can't be merged (AC-63). Unit: swapping two questions of one type between the splits fails the split test (AC-7); a download that doesn't match the lock leaves nothing in `data/`; a download that isn't a PDF stops the loader.
+- **Done when:** the README claims nothing that isn't built, and the ruleset has blocked one bad pull request.
 
-#### S21. Follow-up questions with History
+#### S25. Model failures end in time
 
-Half C · size M · needs S12, S15 · closes AC-52, AC-53, AC-54
+Half A · size M · needs S7b · closes AC-59
 
-- **Delivers:** `/ask` and the eval runner take History; follow-up accuracy beside standalone accuracy in the report.
-- **Builds:** `history` on `ask` (rendered as plain text before the question, with a label saying it is context and not Evidence); the `/ask` body with its bounds, checked before the token is spent; `history` in Records; `evals/sets/follow_up.jsonl` (15 Tuning questions, 5 per type, each a context turn and an elliptical follow-up, with the original question id), drafted by Claude and confirmed by the maintainer, which is a human task; `evals/run.py --set follow-up`; a paired report row against the same questions asked standalone.
-- **Tests:** unit, through `ask()`: History appears only as plain text in the request, no Citation points into it, and a scripted reply that repeats a figure from History without searching fails the number check (AC-52); 6 turns or 8,001 characters give 422 and the fake `ask` is never called, and an ask with History spends one ask (AC-53); the Follow-up set has 5 of each type and only Tuning question ids (AC-54). Eval: the paired row (AC-54).
-- **Done when:** the report shows Follow-up accuracy beside standalone accuracy on Haiku 5.5.
-- **Not here:** any server-side storage; MCP, which needs nothing.
+- **Delivers:** an ask that ends within 60 seconds when Claude is slow or down, and an Eval run that can't hide a model error.
+- **Builds:** the limit for the whole ask, shared by its calls; `ModelUnavailable` from the SDK's typed errors; `error` in the Record (S1c has the field, S1d fills it); the report withholding a run that holds one. S15b turns the exception into the 503.
+- **Tests:** unit, through `ask()`: a timeout, a refused connection, a 429, a 500 and a 529 each end in `ModelUnavailable`, with an injected clock proving the limit across several tool rounds (AC-59).
 
-#### S22. The Adapted embedder
+#### S26. The Audit row and the data rules
 
-Half C · size M · needs S6 · closes AC-55, AC-56
+Half B · size M · needs S15a, before S15c · closes AC-60
 
-- **Delivers:** recall@5 rows for the Adapted embedder, dense and hybrid, on both splits, and a decision record.
-- **First:** generate questions for 10 Passages and price the full run (estimate: about $2 on Haiku 5.5 for the Corpus).
-- **Builds:** `evals/embedder.py` with `pairs` (one or two synthetic questions per section-aware Passage, leaving out every Passage on an Evidence page of the 150 questions), `train` (LoRA, rank 8, fixed seed) and `export` (merge, ONNX); the `train` dependency group; an `embed_model` setting that fastembed loads as a custom model, written into each Record's `embed_model` so the grid tells the two embedders apart; re-embedding into a second column or a local copy so both embedders coexist for the grid. Training pairs and weights stay in `data/` and are never committed.
-- **Tests:** unit: on a fixture split and fixture Passages, no pair comes from an Evidence page and no pair holds a question or Gold answer text (AC-55). Eval: the grid rows and the ship decision on Tuning (AC-56).
-- **Done when:** the decision record in `docs/adr/` states whether the adapter ships, with its numbers. If it ships, the hosted database is re-embedded from a verified dump, as section 10 says.
+- **Delivers:** one Audit row per ask, the ask id in every response, and `SECURITY.md`.
+- **Builds:** `ask_audit`, its writer, the `X-Ask-Id` header, the 90-day deletion, and `SECURITY.md`: what the service receives, where it goes, how long it is kept, how to report a problem, and why HIPAA and SOC 2 don't apply.
+- **Tests:** unit: the row's exact fields, so a new column that could hold the question fails the test. Integration: an answered, an abstained and a failed ask each leave one row, and a row older than 90 days is deleted (AC-60).
 
-#### S23. The Orchestrated system
+#### S27. Safe deploys and the Watch
 
-Half C · size L · needs S12, S13, S18 · closes AC-57, AC-58
+Half B · size L · S27a needs S17d, whose hosted checks it runs before the switch; S27b needs S17c and S26 · closes AC-61, AC-62
 
-- **Delivers:** `--system orchestrated` in the eval runner and the ship decision.
-- **Builds:** `settings.orchestrated`; the Lead's system prompt and its one tool, `delegate(task)`, defined in `agent.py` and not in `tools.TOOLS`; the Worker loop, which reuses the existing loop with the three tools and ends with `SOURCE:` lines; the hand-over, which renders the named sources from the Worker's Evidence as `search_result` blocks, which become the Lead's Evidence; parallel Workers when the Lead calls `delegate` several times in one turn; `usage_by_agent` and its cost in Records; the ship rule as a pure function.
-- **Tests:** unit, through `ask()` with a scripted client serving the Lead and the Workers: the Lead's `delegate` result holds only `search_result` blocks whose text equals what the tools returned to that Worker, the Worker's reply text appears in no Lead request, and the MCP tool list is still the three tools (AC-57); the rule on synthetic results, including a gain whose interval touches zero, a gain that breaks the p95 bound and a gain with 6 Wrongful refusals on the 50 Tuning questions (AC-58). Eval: Eval runs of both systems on the Tuning split and the Unanswerable set, on the shipped tier (AC-58).
-- **Split point:** land `delegate`, the hand-over and their unit tests first; the eval runs and the rule next.
-- **Done when:** the decision record in `docs/adr/` states whether orchestration ships, with its numbers, and the Held-out numbers are in the report as reported only.
+- **Delivers:** a deploy that can't put a broken version in front of users, and an email when the service fails or goes silent.
+- **Builds:** S27a: one infrastructure file for the Container Apps app; a deploy workflow that signs in to Azure without a stored key, creates a revision with no traffic, checks it, then switches; the one-command rollback. S27b: `filings watch`, the hourly workflow that replaces the daily keepalive, and the outside ping, as in tradedss (`docs/deployment.md`, section 9).
+- **Tests:** unit: each limit of AC-61 just below and just above, on made-up rows. Deploy: a version broken on purpose gets no traffic (AC-62).
+
+#### S28. Learning from failure
+
+Half B · size L · S28a needs S16a, before S16c; S28b needs S13b; S28c needs S27 and S28a · closes AC-64, AC-65
+
+- **Delivers:** the Regression set, the Injection set, four Drills and `docs/failures.md`.
+- **Builds:** S28a: `evals/sets/regression.jsonl`, which may start empty, and its part in the gate. S28b: `evals/sets/injection.jsonl`, with made-up Passages served by `InMemorySources`. S28c: the Drills (database down, Claude unreachable, a broken version, a leaked token), each with its time to notice and time to recover.
+- **Tests:** unit: every fix in the Failure log names a test or case that exists, and no case uses a Held-out or Unanswerable-set question (AC-64); the Injection set has 4 cases of each kind (AC-65). Eval: the Injection set on Haiku 5.5 (AC-65).
+- **Done when:** the Drills are in the Failure log, labelled as Drills, and any weakness they found has its test.
 
 ### 12.3 Order and coverage
 
@@ -574,14 +594,14 @@ Step 0 ─► S1 ─► S2 ─► S3 ─┬─► S4 ──────┬─►
                                    └─► S7 ─────┤
           S1 ─► S8 ────────────────────────────┘
 S7 ─► S10;  S4 + S7 ─► S11;  S7 ─► S12 ─► S13;  S10 + S11 ─► S14 ─► S15;  S8 + S13 + S14 ─► S16;  S15 + S16 ─► S17
-S9 + S12 + S13 ─► S18;  S8 + S12 + S18 ─► S19;  S14 + S16 ─► S20
-half C:  S12 + S15 ─► S21;  S6 ─► S22;  S12 + S13 + S18 ─► S23
+S9 + S12 + S13 ─► S18;  S8 + S12 + S18 ─► S19
+operations:  S24 ─► S1c;  S7b ─► S25 ─► S15b;  S15a ─► S26 ─► S15c;  S17d ─► S27a;  S17c + S26 ─► S27b;  S16a ─► S28a ─► S16c;  S13b ─► S28b;  S27 + S28a ─► S28c
 ```
 
 - The critical path of half A is S1, S2, S3, S4, S6, S9. S5 and then S7 can run beside it, and so can S8.
 - In half B, S10 and S11 are independent; S12's fact Citations need S10.
-- Every one of the 58 ACs is closed by at least one slice. AC-16 is split across four slices (S4, S5, S6 and S9), and AC-2, AC-19, AC-24, AC-26, AC-33 and AC-35 across two, as their cards say.
-- Half C comes after S20 and never blocks halves A and B. S22 needs only S6, so it can start once half A is done; S21 needs S12 and S15; S23 needs S12, S13 and S18. Suggested order: S21, S22, S23.
+- Every one of the 55 ACs is closed by at least one slice. AC-16 is split across four slices (S4, S5, S6 and S9), and AC-2, AC-19, AC-24, AC-26, AC-33 and AC-35 across two, as their cards say. AC-63 grows: S2, S9 and S16 each add their job to the required checks.
+- S24 comes first. The other operations slices sit where the thing they protect is built, so none of them waits for the end.
 
 ## 13. ADR candidates
 
@@ -614,7 +634,7 @@ Considered and dropped: the exact vector scan (an index is easy to add later), r
 | 13 | Does the maintainer write the Unanswerable set? It must come before any decline tuning, and each undisclosed fact must be checked against the Corpus | the maintainer writes it; a unit test checks its composition |
 | 14 | The repository's final name, an open question in the spec | doesn't block code |
 
-Half C was settled on Dec 11, 2026:
+Half C was settled on Dec 11, 2026, and withdrawn with the LangGraph step on Dec 24, 2026 (ADR 0015), so rows 15 to 18 no longer apply:
 
 | # | Question | Decision |
 | --- | --- | --- |
@@ -622,3 +642,12 @@ Half C was settled on Dec 11, 2026:
 | 16 | Multi-turn: stateless History, a server-side session, or not at all? | stateless History; the service stores nothing |
 | 17 | Fine-tuning: LoRA on the embedder, LoRA on an open answering model, or not at all? | LoRA on the embedder only; no Claude model can be fine-tuned |
 | 18 | Where do these go: a new half C, the existing slices, or a note only? | a new half C after S20 |
+
+Production operations were settled on Dec 24, 2026:
+
+| # | Question | Decision |
+| --- | --- | --- |
+| 19 | Deploy before the results table, or keep the order? | keep the order; half A first |
+| 20 | Straight to `main`, or pull requests? | pull requests from now on, with required checks |
+| 21 | How long may an ask take, how long is an Audit row kept, and at what daily cost does the maintainer hear about it? | 60 seconds, 90 days, $2 |
+| 22 | Keep, delay or drop the LangGraph step and half C? | drop them |

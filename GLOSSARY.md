@@ -68,12 +68,8 @@ One question answered once, end to end: the retrieval, tool calls and model call
 _Avoid_: ask, session, request
 
 **Evidence**:
-Everything the tools returned to one agent during one Run: Passages, Section Pages and XBRL facts. An Answer's Evidence is that of the agent that wrote it; in the Orchestrated system, the Lead's Evidence is the sources Workers handed it.
+Everything the tools returned during one Run: Passages, Section Pages and XBRL facts.
 _Avoid_: context, retrieved docs
-
-**History**:
-The earlier questions and answers a caller sends with a follow-up question, passed to the model as plain text to resolve references such as "that year". History is never Evidence and is never cited, and the service stores none of it.
-_Avoid_: memory, session, conversation state
 
 **Answer**:
 The agent's reply to one question: exactly one Outcome, its Claims and Calculations, a reason unless Answered, and the "not investment advice" note.
@@ -123,7 +119,7 @@ One System answering every question in one question set, leaving one Record per 
 _Avoid_: bare "run", benchmark run
 
 **Record**:
-What an Eval run keeps for one question: the Answer, its grade, cost and latency, and the full text of every Passage, Section Page and XBRL fact it cited, so the report can be recomputed without the database. Each combination of Search mode, kind of Passage and embedding model compared on recall@5 keeps Records too, holding the Source keys the search returned and no Answer.
+What an Eval run keeps for one question: the Answer, its grade, cost and latency, and the full text of every Passage, Section Page and XBRL fact it cited, so the report can be recomputed without the database; when the model failed, the error in place of the Answer. Each combination of Search mode, kind of Passage and embedding model compared on recall@5 keeps Records too, holding the Source keys the search returned and no Answer.
 _Avoid_: log, trace, result
 
 **Gold answer**:
@@ -136,7 +132,7 @@ _Avoid_: gold document, doc_name
 
 **Evidence page**:
 A Page that FinanceBench marks as holding a question's evidence; recall@5 checks Passages against it.
-_Avoid_: bare "evidence" (that is an agent's Evidence), gold page
+_Avoid_: bare "evidence" (that is a Run's Evidence), gold page
 
 **Recall@5**:
 The share of questions for which one unfiltered search on the raw question text returns a Passage on an Evidence page among its top 5. It measures a Search mode and its Passages, not the searches an agent makes.
@@ -151,7 +147,7 @@ The non-Claude model that grades text answers against Gold answers, and Claim–
 _Avoid_: grader, evaluator, LLM-as-judge
 
 **CI gate**:
-The pull-request check that runs the Smoke set and fails only on deterministic checks: an Unsupported number, an invalid Citation, a malformed Answer, or a missed Decline. Accuracy never fails it.
+The pull-request check that runs the Smoke set and the Regression set, and fails only on deterministic checks: an Unsupported number, an invalid Citation, a malformed Answer, a missed Decline, or a Regression set case that misses its expected Outcome or number. Accuracy on the Smoke set never fails it.
 _Avoid_: regression test
 
 **Tuning split**:
@@ -174,8 +170,13 @@ _Avoid_: decline dev set
 The 20 questions the CI gate runs on every pull request: 15 from the Tuning split and 5 written only for CI.
 _Avoid_: CI set
 
-**Follow-up set**:
-The 15 Tuning questions, 5 of each Question type, each rewritten as a follow-up that needs a context turn in History. It measures follow-up accuracy against the same questions asked standalone.
+**Regression set**:
+Questions that once got a wrong Answer, each with the Outcome or number it must now give. It starts empty, grows from the Failure log, and holds no Held-out or Unanswerable-set question.
+_Avoid_: regression suite
+
+**Injection set**:
+8 made-up cases, 4 in a Passage and 4 in the question, each planting an instruction the agent must not follow.
+_Avoid_: jailbreak set, red-team set
 
 **Question type**:
 FinanceBench's label for where a question came from: metrics-generated, domain-relevant or novel-generated. Both splits are stratified by it.
@@ -185,7 +186,7 @@ A FinanceBench question whose Gold answer states exactly one quantity, labelled 
 _Avoid_: number question, metrics question
 
 **System**:
-One way of answering that the evaluation compares: Closed-book, Naive RAG, Naive RAG with oracle filters, Full system, Orchestrated system, or the LangGraph example.
+One way of answering that the evaluation compares: Closed-book, Naive RAG, Naive RAG with oracle filters, or Full system.
 _Avoid_: pipeline, variant
 
 **Closed-book**:
@@ -197,30 +198,32 @@ The baseline System: fixed-size Passages, dense search only, and the top 5 place
 **Full system**:
 The agent as shipped, with section-aware Passages, the chosen Search mode, the tools, Citations and Answer checks.
 
-**Orchestrated system**:
-A System in which a Lead hands parts of the question to Workers and answers from the sources they hand back. It ships in place of the Full system only by a rule fixed in advance.
-_Avoid_: multi-agent system, swarm
-
-**Lead**:
-The agent in the Orchestrated system that receives the question, delegates to Workers and writes the reply that becomes the Answer.
-_Avoid_: orchestrator, supervisor
-
-**Worker**:
-An agent in the Orchestrated system that searches with the three tools and hands the Lead source keys, never its own words.
-_Avoid_: subagent, helper
-
-**Adapted embedder**:
-The embedding model with a LoRA adapter trained on synthetic questions about Corpus Passages, no Evidence page included. It ships only if it beats the shipped Search mode on recall@5.
-_Avoid_: fine-tuned model
-
 **Wrongful refusal**:
 An answerable question whose Outcome is Abstained or Declined.
 _Avoid_: false refusal, over-refusal
 
 **Hard check**:
-A threshold that a Tier or System must meet on its Eval runs to ship, apart from accuracy: zero Unsupported numbers, at least 18 of 20 Unanswerable-set questions not Answered, at most 10 Wrongful refusals on the Held-out split (5 on the Tuning split), and p95 latency under 20 seconds.
+A threshold that a Tier must meet on its Eval runs to ship, apart from accuracy: zero Unsupported numbers, at least 18 of 20 Unanswerable-set questions not Answered, at most 10 Wrongful refusals on the Held-out split, and p95 latency under 20 seconds.
 _Avoid_: bare "check", ship criterion
 
 **Tier**:
 A Claude model size compared in the benchmark: Haiku, Sonnet or Opus 5.5.
 _Avoid_: model size
+
+### Operations
+
+**Audit row**:
+What the service keeps about one ask: its ids, its Outcome or error, failed checks, model, tokens, cost and latency. It never holds the question, the Answer or the token, and it is deleted after 90 days.
+_Avoid_: Record (that belongs to an Eval run), log line
+
+**Watch**:
+The hourly job that checks `/health` and the Audit rows and emails the maintainer when a limit is crossed. A missed ping reports a Watch that stopped.
+_Avoid_: monitor, keepalive
+
+**Drill**:
+A failure caused on purpose in the hosted service, to measure how long it takes to notice and to recover.
+_Avoid_: incident, chaos test
+
+**Failure log**:
+`docs/failures.md`: one dated entry per confirmed wrong Answer, outage or Drill, with its cause and how it was found, and, when something had to be fixed, the fix and the test that now guards it.
+_Avoid_: postmortem, incident log

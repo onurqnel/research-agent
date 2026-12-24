@@ -1,0 +1,3 @@
+# A new version takes traffic only after its hosted checks pass
+
+A deployment creates a new revision with no traffic, runs the Smoke set against that revision's own address, and switches traffic only when the gate passes; otherwise the previous revision keeps serving. Checking after the switch was rejected because users would meet the failure first, and a separate staging service was rejected because it is a second system to pay for and to keep the same as the real one. The price is a slower deployment, about 20 asks on Haiku 5.5 each time, and a new revision that shares the live database, so a schema change must work for both versions at once.
