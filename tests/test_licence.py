@@ -6,6 +6,7 @@ The Records do quote FinanceBench, so the second test reads the notice beside th
 What we check:
 1. No file in git, or about to be added to it, is a FinanceBench file.
 2. The notice beside the Records names the licence and the FinanceBench paper.
+3. The code is under MIT, and the README and the notice leave the Records out of it.
 """
 
 import hashlib
@@ -16,6 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]  # the repo root
 LOCK = ROOT / "corpus" / "financebench.lock"  # fingerprints of FinanceBench files
 NOTICE = ROOT / "evals" / "records" / "NOTICE.md"  # the licence notice
+LICENCE = ROOT / "LICENSE"  # the code's licence; GitHub looks for this spelling
+README = ROOT / "README.md"
 
 
 def test_no_financebench_file_in_git():  # AC-17
@@ -60,3 +63,15 @@ def test_notice_names_licence_and_paper():  # AC-17
     assert "CC BY-NC 4.0" in notice
     # Check: it cites the paper by its title, as arXiv gives it.
     assert "FinanceBench: A New Benchmark for Financial Question Answering" in notice
+
+
+def test_mit_leaves_out_the_records():  # AC-17
+    # Setup and run: read the three files that speak about the licence.
+    licence = LICENCE.read_text()
+    readme = README.read_text()
+    notice = NOTICE.read_text()
+    # Check: the code is under MIT.
+    assert licence.startswith("MIT License")
+    # Check: the README and the notice both say that MIT stops at this folder.
+    assert "It doesn't cover [`evals/records/`]" in readme
+    assert "MIT licence doesn't cover this folder" in notice
