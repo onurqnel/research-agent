@@ -50,7 +50,7 @@ When Claude fails after the SDK's retries, or the ask passes its 60-second limit
 
 ## 4. Modules and interfaces
 
-One flat package, `src/filings_agent/`, as in the proposal, plus `evals/` and `tests/`. The interface column is everything a caller has to learn. The third column is what the module hides.
+One flat package, `src/sec_filings_agent/`, plus `evals/` and `tests/`. The interface column is everything a caller has to learn. The third column is what the module hides.
 
 | Module | Interface | Hides | ACs |
 | --- | --- | --- | --- |
@@ -549,7 +549,7 @@ Half B · size S · needs S8, S12, S18 (it judges the shipped tier's Held-out an
 Half A · size M · first, before S1c · closes AC-63's first part and a gap in AC-7
 
 - **Delivers:** a README that explains the whole system from its docs, pull requests with required checks, and a split and a loader that can't drift unnoticed.
-- **Builds:** S24a: the README (a fixed status line, the system explained with links to its files, the architecture, the proof of the offline CI job, how the work is shared between the maintainer and Claude), one project name, and a licence that leaves out `evals/records/`. S24b: a `pull_request` trigger, ruff in CI, read-only workflow permissions, secret scanning and Dependabot alerts, and a ruleset on `main` that requires a pull request and its checks but no approval, because there is one maintainer. S24c: a fingerprint over each question's id, split and Question type; the loader checks a download before it saves it.
+- **Builds:** S24a: the README (a fixed status line, the system explained with links to its files, the architecture, the offline CI job, how the work is shared between the maintainer and Claude), one project name, and a licence that leaves out `evals/records/`. S24b: a `pull_request` trigger, ruff in CI, read-only workflow permissions, secret scanning and Dependabot alerts, and a ruleset on `main` that requires a pull request and its checks but no approval, because there is one maintainer. S24c: a fingerprint over each question's id, split and Question type; the loader checks a download before it saves it.
 - **Tests:** CI: a pull request with a failing test can't be merged (AC-63). Unit: swapping two questions of one type between the splits fails the split test (AC-7); a download that doesn't match the lock leaves nothing in `data/`; a download that isn't a PDF stops the loader.
 - **Done when:** the README links each part to its file and gives no unmeasured result, and the ruleset has blocked one bad pull request.
 
@@ -632,7 +632,7 @@ Considered and dropped: the exact vector scan (an index is easy to add later), r
 | 11 | No server-side refusal fallback anywhere? | none |
 | 12 | Decision records in `DECISIONS.md`, as the proposal says, or in `docs/adr/`? | `docs/adr/`, where five records already exist |
 | 13 | Does the maintainer write the Unanswerable set? It must come before any decline tuning, and each undisclosed fact must be checked against the Corpus | the maintainer writes it; a unit test checks its composition |
-| 14 | The repository's final name, an open question in the spec | doesn't block code |
+| 14 | The repository's final name | `sec-filings-agent`, decided Dec 24, 2026; the package is `sec_filings_agent` |
 
 Half C was settled on Dec 11, 2026, and withdrawn with the LangGraph step on Dec 24, 2026 (ADR 0015), so rows 15 to 18 no longer apply:
 

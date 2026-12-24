@@ -179,7 +179,6 @@ Targets are the starting bar. Measured on the Held-out split unless noted; repor
 
 | Question | Who decides | Blocking? |
 | --- | --- | --- |
-| What is the repository's final public name? The proposal says sec-filings-agent; the README's title says sec-filings-research-agent; GitHub and the remote URL say research-agent. | Maintainer | Before the first resume link |
 | Are the starting targets reachable? Modern models may already score high with Naive RAG. Revise after half A's baseline; any change is recorded with its numbers. | Maintainer | End of half A |
 | Does the 84-Filing Corpus fit the free hosted database tier? The estimate says yes; measure after ingestion. | Engineering | Before deploy |
 | Does hybrid search beat keyword-only on recall@5? This decides whether embeddings stay. | Eval | End of half A |

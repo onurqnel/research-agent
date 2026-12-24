@@ -7,6 +7,7 @@ The Records in this folder contain questions and Gold answers from FinanceBench.
   You may share and adapt this material with credit, but not for commercial purposes.
 - **Changes:** we use our own field names and count pages from 1 instead of 0.
 - **Ours, not FinanceBench's:** the agent's answers and their grades.
+- **Not under MIT:** the repository's MIT licence doesn't cover this folder.
 
 Citation:
 

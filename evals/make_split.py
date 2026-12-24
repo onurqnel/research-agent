@@ -10,7 +10,7 @@ import json
 import random
 from pathlib import Path
 
-from filings_agent import financebench
+from sec_filings_agent import financebench
 
 SEED = 13042003  # any fixed number
 # How many questions of each type go to Tuning; the rest go to Held-out.

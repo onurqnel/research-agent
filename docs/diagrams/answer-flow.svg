@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="960" height="600" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="answer-flow-title answer-flow-desc" id="answer-flow-root">
+<title id="answer-flow-title">How a question becomes an Answer</title>
+<desc id="answer-flow-desc">Claude answers a question with three read-only tools, code builds the Answer from the text it cited and checks it, and a failed Answer gets one retry before its Claims are dropped, so every Answer ends as Answered, Abstained or Declined.</desc>
+<defs>
+<marker id="answer-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#59636e"/></marker>
+<marker id="answer-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0969da"/></marker>
+</defs>
+<rect width="960" height="600" fill="#ffffff"/>
+<rect x="680" y="232" width="240" height="256" rx="8" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+<text x="800" y="256" fill="#59636e" font-size="14" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">One of three Outcomes</text>
+<line x1="168" y1="72" x2="264" y2="72" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<line x1="504" y1="72" x2="680" y2="72" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<rect x="552" y="48" width="80" height="16" rx="2" fill="#ffffff"/>
+<text x="592" y="60" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TOOL CALL</text>
+<line x1="680" y1="104" x2="504" y2="104" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<rect x="540" y="112" width="104" height="16" rx="2" fill="#ffffff"/>
+<text x="592" y="124" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TEXT TO CITE</text>
+<line x1="384" y1="136" x2="384" y2="200" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<rect x="396" y="160" width="96" height="16" rx="2" fill="#ffffff"/>
+<text x="444" y="172" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CITED REPLY</text>
+<line x1="384" y1="264" x2="384" y2="304" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<line x1="504" y1="368" x2="680" y2="368" stroke="#0969da" stroke-width="1.2" marker-end="url(#answer-flow-arrow-accent)"/>
+<rect x="574" y="344" width="36" height="16" rx="2" fill="#ffffff"/>
+<text x="592" y="356" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PASS</text>
+<path d="M 264,368 H 224 Q 216,368 216,360 V 112 Q 216,104 224,104 H 264" fill="none" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<rect x="120" y="216" width="88" height="32" rx="2" fill="#ffffff"/>
+<text x="164" y="228" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FAILS ONCE</text>
+<text x="164" y="244" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ONE RETRY</text>
+<line x1="384" y1="432" x2="384" y2="496" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<rect x="396" y="456" width="96" height="16" rx="2" fill="#ffffff"/>
+<text x="444" y="468" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FAILS TWICE</text>
+<path d="M 504,528 H 792 Q 800,528 800,520 V 488" fill="none" stroke="#59636e" stroke-width="1.2" marker-end="url(#answer-flow-arrow)"/>
+<rect x="40" y="40" width="128" height="64" rx="32" fill="#f6f8fa" stroke="#818b98" stroke-width="1"/>
+<text x="104" y="77" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Question</text>
+<rect x="264" y="40" width="240" height="96" rx="6" fill="#ffffff" stroke="#818b98" stroke-width="1"/>
+<text x="384" y="75" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Claude, in a loop</text>
+<text x="384" y="95" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">picks tools, reads the results,</text>
+<text x="384" y="113" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">then writes a cited reply</text>
+<rect x="680" y="40" width="240" height="96" rx="6" fill="#ffffff" stroke="#818b98" stroke-width="1"/>
+<text x="800" y="66" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Three read-only tools</text>
+<text x="800" y="86" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle">search_filings</text>
+<text x="800" y="104" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle">get_financial_facts</text>
+<text x="800" y="122" fill="#59636e" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle">get_filing_section</text>
+<rect x="264" y="200" width="240" height="64" rx="6" fill="#ffffff" stroke="#818b98" stroke-width="1"/>
+<text x="384" y="228" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Code builds the Answer</text>
+<text x="384" y="248" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">from the text Claude cited</text>
+<polygon points="384,304 504,368 384,432 264,368" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="384" y="367" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Answer checks</text>
+<text x="384" y="386" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">numbers and Citations</text>
+<rect x="264" y="496" width="240" height="64" rx="6" fill="#ffffff" stroke="#818b98" stroke-width="1"/>
+<text x="384" y="524" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Claims dropped</text>
+<text x="384" y="544" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">so it never ends as Answered</text>
+<rect x="696" y="272" width="208" height="56" rx="20" fill="#ffffff" stroke="#818b98" stroke-width="1"/>
+<text x="800" y="296" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Answered</text>
+<text x="800" y="316" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">every Claim is cited</text>
+<rect x="696" y="344" width="208" height="56" rx="20" fill="#ffffff" stroke="#818b98" stroke-width="1"/>
+<text x="800" y="368" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Abstained</text>
+<text x="800" y="388" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">no support in the Filings</text>
+<rect x="696" y="416" width="208" height="56" rx="20" fill="#ffffff" stroke="#818b98" stroke-width="1"/>
+<text x="800" y="440" fill="#1f2328" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Declined</text>
+<text x="800" y="460" fill="#59636e" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">out of scope</text>
+</svg>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="960" height="600" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="system-map-dark-title system-map-dark-desc" id="system-map-dark-root">
+<title id="system-map-dark-title">How the parts fit together</title>
+<desc id="system-map-dark-desc">API callers and the command line reach the agent, MCP clients reach its three read-only tools directly, the tools read one PostgreSQL database loaded once from public sources, and an hourly Watch checks the service and its Audit rows.</desc>
+<defs>
+<marker id="system-map-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#9198a1"/></marker>
+<marker id="system-map-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4493f8"/></marker>
+</defs>
+<rect width="960" height="600" fill="#0d1117"/>
+<rect x="320" y="40" width="288" height="368" rx="8" fill="#151b23" stroke="#3d444d" stroke-width="1"/>
+<text x="464" y="61" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle">sec-filings-agent</text>
+<line x1="240" y1="104" x2="344" y2="104" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<line x1="240" y1="192" x2="344" y2="192" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<line x1="240" y1="336" x2="344" y2="336" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<line x1="584" y1="104" x2="720" y2="104" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<rect x="612" y="80" width="104" height="16" rx="2" fill="#0d1117"/>
+<text x="664" y="92" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">MESSAGES API</text>
+<line x1="464" y1="224" x2="464" y2="288" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<line x1="584" y1="320" x2="720" y2="320" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<rect x="624" y="296" width="80" height="16" rx="2" fill="#0d1117"/>
+<text x="664" y="308" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READ ONLY</text>
+<path d="M 584,192 H 812 Q 820,192 820,200 V 288" fill="none" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<rect x="676" y="168" width="80" height="16" rx="2" fill="#0d1117"/>
+<text x="716" y="180" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">AUDIT ROW</text>
+<line x1="820" y1="472" x2="820" y2="384" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<rect x="716" y="420" width="96" height="16" rx="2" fill="#0d1117"/>
+<text x="764" y="432" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">LOADED ONCE</text>
+<line x1="464" y1="472" x2="464" y2="408" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<rect x="472" y="432" width="64" height="16" rx="2" fill="#0d1117"/>
+<text x="504" y="444" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">/health</text>
+<path d="M 584,512 H 656 Q 664,512 664,504 V 360 Q 664,352 672,352 H 720" fill="none" stroke="#9198a1" stroke-width="1.2" marker-end="url(#system-map-dark-arrow)"/>
+<rect x="568" y="432" width="88" height="16" rx="2" fill="#0d1117"/>
+<text x="612" y="444" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle" letter-spacing="0.06em">AUDIT ROWS</text>
+<rect x="40" y="72" width="200" height="64" rx="6" fill="#151b23" stroke="#656c76" stroke-width="1"/>
+<text x="140" y="100" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">API caller</text>
+<text x="140" y="120" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">token, 50 questions a day</text>
+<rect x="40" y="160" width="200" height="64" rx="6" fill="#151b23" stroke="#656c76" stroke-width="1"/>
+<text x="140" y="188" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Command line</text>
+<text x="140" y="208" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">questions and evaluations</text>
+<rect x="40" y="304" width="200" height="64" rx="6" fill="#151b23" stroke="#656c76" stroke-width="1"/>
+<text x="140" y="332" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">MCP client</text>
+<text x="140" y="352" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Claude Code, for example</text>
+<rect x="344" y="72" width="240" height="152" rx="6" fill="#121d2f" stroke="#4493f8" stroke-width="1"/>
+<text x="464" y="126" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Agent</text>
+<text x="464" y="146" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">runs the loop with Claude,</text>
+<text x="464" y="164" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">builds the Answer in code,</text>
+<text x="464" y="182" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">checks it before it goes out</text>
+<rect x="344" y="288" width="240" height="96" rx="6" fill="#0d1117" stroke="#656c76" stroke-width="1"/>
+<text x="464" y="314" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Three read-only tools</text>
+<text x="464" y="334" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle">search_filings</text>
+<text x="464" y="352" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle">get_financial_facts</text>
+<text x="464" y="370" fill="#9198a1" font-size="12" font-weight="400" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="middle">get_filing_section</text>
+<rect x="720" y="72" width="200" height="64" rx="6" fill="#0d1117" stroke="#656c76" stroke-width="1"/>
+<text x="820" y="100" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Claude</text>
+<text x="820" y="120" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">no other model steps in</text>
+<rect x="720" y="288" width="200" height="96" rx="6" fill="#151b23" stroke="#656c76" stroke-width="1"/>
+<text x="820" y="323" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">PostgreSQL</text>
+<text x="820" y="343" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">84 Filings and figures,</text>
+<text x="820" y="361" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">tokens and Audit rows</text>
+<rect x="344" y="472" width="240" height="80" rx="6" fill="#0d1117" stroke="#656c76" stroke-width="1"/>
+<text x="464" y="499" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Watch</text>
+<text x="464" y="519" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">runs every hour,</text>
+<text x="464" y="537" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">emails when something fails</text>
+<rect x="720" y="472" width="200" height="80" rx="6" fill="#0d1117" stroke="#656c76" stroke-width="1"/>
+<text x="820" y="499" fill="#f0f6fc" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">Public sources</text>
+<text x="820" y="519" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">FinanceBench PDFs,</text>
+<text x="820" y="537" fill="#9198a1" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" text-anchor="middle">SEC XBRL figures</text>
+</svg>
