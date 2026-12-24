@@ -548,10 +548,10 @@ Half B · size S · needs S8, S12, S18 (it judges the shipped tier's Held-out an
 
 Half A · size M · first, before S1c · closes AC-63's first part and a gap in AC-7
 
-- **Delivers:** a README that says what works today, pull requests with required checks, and a split and a loader that can't drift unnoticed.
-- **Builds:** S24a: the README (what is built, what isn't, the architecture, the proof of the offline CI job, how the work is shared between the maintainer and Claude), one project name, and a licence that leaves out `evals/records/`. S24b: a `pull_request` trigger, ruff in CI, read-only workflow permissions, secret scanning and Dependabot alerts, and a ruleset on `main` that requires a pull request and its checks but no approval, because there is one maintainer. S24c: a fingerprint over each question's id, split and Question type; the loader checks a download before it saves it.
+- **Delivers:** a README that explains the whole system from its docs, pull requests with required checks, and a split and a loader that can't drift unnoticed.
+- **Builds:** S24a: the README (a fixed status line, the system explained with links to its files, the architecture, the proof of the offline CI job, how the work is shared between the maintainer and Claude), one project name, and a licence that leaves out `evals/records/`. S24b: a `pull_request` trigger, ruff in CI, read-only workflow permissions, secret scanning and Dependabot alerts, and a ruleset on `main` that requires a pull request and its checks but no approval, because there is one maintainer. S24c: a fingerprint over each question's id, split and Question type; the loader checks a download before it saves it.
 - **Tests:** CI: a pull request with a failing test can't be merged (AC-63). Unit: swapping two questions of one type between the splits fails the split test (AC-7); a download that doesn't match the lock leaves nothing in `data/`; a download that isn't a PDF stops the loader.
-- **Done when:** the README claims nothing that isn't built, and the ruleset has blocked one bad pull request.
+- **Done when:** the README links each part to its file and gives no unmeasured result, and the ruleset has blocked one bad pull request.
 
 #### S25. Model failures end in time
 
