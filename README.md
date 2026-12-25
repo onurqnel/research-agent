@@ -38,16 +38,12 @@ The agent answers over an HTTP API and on the command line. Any MCP client, such
   <img alt="System map: API callers and the command line reach the agent, and MCP clients reach its three read-only tools directly. The tools read one PostgreSQL database, loaded once from public sources. An hourly Watch checks the service and its Audit rows." src="docs/diagrams/system-map.svg">
 </picture>
 
-Read more: the [spec](docs/specs/sec-filings-agent.md) for what it does, the [plan](docs/plans/sec-filings-agent.md#3-architecture) for the architecture, and the decisions on [Citations](docs/adr/0003-answers-built-from-citations.md), [figures](docs/adr/0005-dated-xbrl-snapshot.md) and [tools](docs/adr/0006-tools-in-process-mcp-adapter.md).
-
 ## How it is measured
 
 - **The questions** are split once: 50 for tuning and 100 held out. The split is [committed](evals/sets/split.json), and nothing is tuned on the held-out questions.
 - **The comparison** is paired: every system answers the same questions, and a difference counts as a gain only when its 95% confidence interval excludes zero.
 - **The grading** of numbers is done in code. Text answers go to a judge model that isn't Claude, and its grades count only once they agree with grading by hand.
 - **The results** can be recomputed from one committed record per question, without calling a model.
-
-The targets are in the spec's [success metrics](docs/specs/sec-filings-agent.md#success-metrics).
 
 ## When something breaks
 
