@@ -1,8 +1,17 @@
-# Runs the unit tests on a clean GitHub machine at every push.
+# Checks the code style and runs the unit tests on a clean GitHub machine.
 
 name: CI
 
-on: push
+# Run on every pull request, and again on main after a merge.
+# A plain "on: push" as well would test each pull request commit twice.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The tests only need to read the code, so the job can't change the repo.
+permissions:
+  contents: read
 
 jobs:
   unit:
@@ -16,6 +25,10 @@ jobs:
 
       # Install Python and the packages exactly as uv.lock lists them.
       - run: uv sync --locked
+
+      # Check the code for mistakes, then its formatting. Neither changes a file.
+      - run: uv run ruff check
+      - run: uv run ruff format --check
 
       # Run the unit tests with the network off, so a test that needs it fails (AC-47).
       # Only root can turn the network off, hence sudo.

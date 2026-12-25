@@ -251,8 +251,8 @@ This repository's tests cover only the loader and the split so far. The closest 
 
 | Layer | When it runs | ACs |
 | --- | --- | --- |
-| unit | every push, offline. CI runs this job inside a fresh network namespace (`sudo unshare -n`), which is the literal AC-47 condition | 3, 5–13, 15, 18–23, 28–31, 34, 37, 38, 43–46, 59–61, 64, 65, and the logic of 24 and 26 |
-| integration | every push, against a PostgreSQL service container | 1, 2, 4, 28, 32, 33, 36, 39, 60 |
+| unit | every pull request, and `main` after a merge, offline. CI runs this job inside a fresh network namespace (`sudo unshare -n`), which is the literal AC-47 condition | 3, 5–13, 15, 18–23, 28–31, 34, 37, 38, 43–46, 59–61, 64, 65, and the logic of 24 and 26 |
+| integration | every pull request, and `main` after a merge, against a PostgreSQL service container | 1, 2, 4, 28, 32, 33, 36, 39, 60 |
 | eval | on demand; reports come from committed Records | 16, 19, 23, 25, 27, 42–44, 48, 65 |
 | CI | every pull request | 14, 17, 24, 26, 46, 47, 63 |
 | deploy | after each deployment | 35, 40, 41, 61, 62 |
